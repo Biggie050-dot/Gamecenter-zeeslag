@@ -35,7 +35,7 @@ private slots:
     void startSpel();
     void verwerkSchot(int doelSpeler, zeeslag::logica::Coordinaat vak, zeeslag::logica::SchotResultaat resultaat);
     void verwerkBeurt(int beurt);
-    void toonWinnaar(const QString& winnaar);
+    void toonWinnaar(int winnaar);
 
 private:
     void bouwMenu();

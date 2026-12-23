@@ -139,7 +139,11 @@ void HoofdVenster::nieuwSpel(bool moeilijk) {
     connect(spel, &Spel::schotGelost, this, &HoofdVenster::verwerkSchot);
     connect(spel, &Spel::beurtGewisseld, this, &HoofdVenster::verwerkBeurt);
     connect(spel, &Spel::spelGedaan, this, &HoofdVenster::toonWinnaar);
-    connect(spel, &Spel::melding, this, [this](const QString& tekst) { statusBar()->showMessage(tekst, 4000); });
+    connect(spel, &Spel::melding, this, [this](int speler, const QString& tekst) {
+        if (speler == 0) {  // meldingen voor je tegenstander horen niet in jouw venster
+            statusBar()->showMessage(tekst, 4000);
+        }
+    });
 
     eigenBord->setBord(&spel->getSpeler(0).getBord());
     vijandBord->setBord(&spel->getSpeler(1).getBord());
@@ -301,13 +305,13 @@ void HoofdVenster::verwerkBeurt(int beurt) {
     eigenTitel->setText(beurt == 0 ? tr("Jouw vloot") : tr("Jouw vloot (de computer denkt na...)"));
 }
 
-void HoofdVenster::toonWinnaar(const QString& winnaar) {
+void HoofdVenster::toonWinnaar(int winnaar) {
     vijandBord->setActief(false);
     vijandBord->unsetCursor();
     eigenTitel->setText(tr("Jouw vloot"));
-    const bool gewonnen = spel != nullptr && winnaar == QString::fromStdString(spel->getSpeler(0).getNaam());
-    const QString tekst = gewonnen ? tr("Gewonnen! Je hebt de hele vijandelijke vloot laten zinken.")
-                                   : tr("Verloren. %1 heeft je vloot laten zinken.").arg(winnaar);
+    const QString naam = QString::fromStdString(spel->getSpeler(winnaar).getNaam());
+    const QString tekst = winnaar == 0 ? tr("Gewonnen! Je hebt de hele vijandelijke vloot laten zinken.")
+                                       : tr("Verloren. %1 heeft je vloot laten zinken.").arg(naam);
     statusBar()->showMessage(tekst);
     const auto knop = QMessageBox::question(this, tr("Spel gedaan"), tekst + "\n\n" + tr("Nog een spel?"));
     if (knop == QMessageBox::Yes) {

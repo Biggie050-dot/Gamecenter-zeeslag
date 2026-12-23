@@ -41,15 +41,15 @@ bool Spel::isBeurtVanMens() const {
 
 // Vereiste 5: 5. useful and correct polymorphism (explain why)
 // Spel kent zijn spelers alleen als Speler&. Dezelfde beurtlus werkt daardoor voor een mens (wachtOpInvoer() is
-// true: we wachten op een klik) en voor elke computer (kiesSchot() berekent het schot). Een nieuwe soort speler,
-// bv. later NetwerkSpeler, vraagt geen enkele aanpassing aan deze functie.
+// true: we wachten op een klik) en voor elke computer (kiesSchot() berekent het schot). Ook met twee mensen tegen
+// elkaar blijft deze functie hetzelfde: het spel wacht dan gewoon om beurten op de ene en op de andere.
 void Spel::speelBeurt() {
     if (gedaan) {
         return;
     }
     emit beurtGewisseld(beurt);
     if (huidige().wachtOpInvoer()) {
-        return;  // verwerkKlik() gaat verder zodra de mens klikt
+        return;  // schietAls() gaat verder zodra de mens een vak kiest
     }
 
     // Vereiste 28: 28. useful usage of "this" (if the code does not work without it)
@@ -78,14 +78,20 @@ void Spel::speelBeurt() {
 }
 
 void Spel::verwerkKlik(const logica::Coordinaat& vak) {
-    if (!isBeurtVanMens()) {
-        return;
-    }
-    huidige().ontvangInvoer(vak);
-    voerSchotUit(huidige().kiesSchot(tegenstander().getBord()));
+    schietAls(0, vak);
 }
 
-void Spel::voerSchotUit(const logica::Coordinaat& vak) {
+bool Spel::schietAls(int speler, const logica::Coordinaat& vak) {
+    // Met twee mensen volstaat "een mens is aan de beurt" niet: het moet ook de beurt van deze speler zijn,
+    // anders zou jouw klik tellen als het schot van je vriend.
+    if (speler != beurt || !isBeurtVanMens()) {
+        return false;
+    }
+    huidige().ontvangInvoer(vak);
+    return voerSchotUit(huidige().kiesSchot(tegenstander().getBord()));
+}
+
+bool Spel::voerSchotUit(const logica::Coordinaat& vak) {
     logica::SchotResultaat resultaat = logica::SchotResultaat::Mis;
 
     // Vereiste 48: 48. useful exception handling
@@ -95,8 +101,8 @@ void Spel::voerSchotUit(const logica::Coordinaat& vak) {
     try {
         resultaat = tegenstander().getBord().schiet(vak);
     } catch (const logica::OngeldigSchot& fout) {
-        emit melding(QString::fromStdString(fout.what()) + ". Kies een ander vak.");
-        return;
+        emit melding(beurt, QString::fromStdString(fout.what()) + ". Kies een ander vak.");
+        return false;
     }
 
     // Vereiste 27: 27. useful proven (dynamic) polymorphism
@@ -108,11 +114,12 @@ void Spel::voerSchotUit(const logica::Coordinaat& vak) {
 
     if (tegenstander().getBord().alleSchepenGezonken()) {
         gedaan = true;
-        emit spelGedaan(QString::fromStdString(huidige().getNaam()));
-        return;
+        emit spelGedaan(beurt);
+        return true;
     }
     beurt = 1 - beurt;
     speelBeurt();
+    return true;
 }
 
 }  // namespace zeeslag

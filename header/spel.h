@@ -41,8 +41,12 @@ public:
     bool isGedaan() const { return gedaan; }
     bool isBeurtVanMens() const;
 
+    /// Een mens (0 = jij, 1 = je vriend) schiet op een vak. Geeft false terug als hij niet aan de beurt is
+    /// of als het vak al beschoten is; er verandert dan niets.
+    bool schietAls(int speler, const logica::Coordinaat& vak);
+
 public slots:
-    /// De GUI meldt dat er op een vak van het doelbord geklikt werd.
+    /// De GUI meldt dat jij (speler 0) op een vak van het doelbord klikte.
     // Vereiste 39: 39. at least 4 useful const references for functions
     // Het aangeklikte vak komt binnen als const referentie: het signaal vakGeklikt van BordWidget levert het aan, en
     // het slot hoeft het alleen door te geven aan de speler, zonder het te wijzigen.
@@ -51,12 +55,12 @@ public slots:
 signals:
     void schotGelost(int doelSpeler, zeeslag::logica::Coordinaat vak, zeeslag::logica::SchotResultaat resultaat);
     void beurtGewisseld(int beurt);
-    void spelGedaan(QString winnaar);
-    void melding(QString tekst);
+    void spelGedaan(int winnaar);
+    void melding(int speler, QString tekst);
 
 private:
     void speelBeurt();
-    void voerSchotUit(const logica::Coordinaat& vak);
+    bool voerSchotUit(const logica::Coordinaat& vak);
     spelers::Speler& huidige() { return getSpeler(beurt); }
     spelers::Speler& tegenstander() { return getSpeler(1 - beurt); }
 
