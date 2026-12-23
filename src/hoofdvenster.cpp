@@ -95,6 +95,9 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     connect(wisKnop, &QPushButton::clicked, this, &HoofdVenster::wisVloot);
     connect(startKnop, &QPushButton::clicked, this, &HoofdVenster::startSpel);
 
+    connect(&webServer, &netwerk::WebServer::gastVerbonden, this,
+            [this](const QString& naam) { statusBar()->showMessage(tr("%1 doet mee via de website!").arg(naam)); });
+
     resize(960, 600);
     nieuwSpel(false);
 }
@@ -330,7 +333,8 @@ void HoofdVenster::openWebsite() {
         return;
     }
     const QString adres = QString("http://localhost:%1/").arg(webServer.getPoort());
-    statusBar()->showMessage(tr("De website draait op %1").arg(adres));
+    QMessageBox::information(this, tr("Website"),
+                             tr("De website draait op %1\n\nCode om mee te doen: %2").arg(adres, webServer.getCode()));
     QDesktopServices::openUrl(QUrl(adres));
 }
 

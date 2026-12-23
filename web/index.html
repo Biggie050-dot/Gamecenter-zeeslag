@@ -19,10 +19,106 @@
   }
   h1 { margin: 0 0 8px; font-size: 40px; }
   p { margin: 0; font-size: 18px; color: #c3d8ea; }
+  form { display: grid; gap: 16px; width: min(300px, 80vw); margin: 24px auto 0; text-align: left; }
+  label { display: grid; gap: 6px; font-size: 16px; }
+  input, button { padding: 12px; border: 0; border-radius: 8px; font: inherit; font-size: 18px; }
+  input { background: #f2f7fb; color: #14304a; }
+  #code { text-transform: uppercase; letter-spacing: 4px; }
+  button { background: #ffb84d; color: #14304a; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: 0.6; cursor: default; }
+  :focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+  #fout { min-height: 24px; margin-top: 16px; color: #ffb3a1; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-  <h1>Zeeslag</h1>
-  <p>Je bent verbonden met het spel.</p>
+  <main>
+    <h1>Zeeslag</h1>
+
+    <section id="meedoen">
+      <p>Vul je naam en de code van je vriend in.</p>
+      <form id="formulier">
+        <label>Naam <input id="naam" maxlength="20" autocomplete="nickname" required></label>
+        <label>Code <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" required></label>
+        <button id="knop">Meedoen</button>
+      </form>
+    </section>
+
+    <section id="wachten" hidden>
+      <p id="welkom"></p>
+    </section>
+
+    <p id="fout" role="alert"></p>
+  </main>
+
+<script>
+  const el = id => document.getElementById(id);
+  let token = sessionStorage.getItem("token");  // blijft bewaard als je de pagina vernieuwt
+
+  // Stuurt een bericht naar het spel en geeft het antwoord terug. Gooit een Error met uitleg als het misgaat.
+  async function vraag(pad, gegevens) {
+    let antwoord;
+    try {
+      antwoord = await fetch(pad, {
+        method: gegevens ? "POST" : "GET",
+        headers: { "X-Token": token || "" },
+        body: gegevens ? JSON.stringify(gegevens) : undefined
+      });
+    } catch {
+      throw new Error("Geen verbinding met het spel. We proberen opnieuw...");
+    }
+    const inhoud = await antwoord.json();
+    if (!antwoord.ok) {
+      const fout = new Error(inhoud.fout);
+      fout.status = antwoord.status;
+      throw fout;
+    }
+    return inhoud;
+  }
+
+  function toon(toestand) {
+    el("meedoen").hidden = Boolean(toestand);
+    el("wachten").hidden = !toestand;
+    if (toestand) {
+      el("welkom").textContent = `Hallo ${toestand.naam}, je doet mee! Wacht tot het spel begint.`;
+    }
+  }
+
+  // Vraagt elke seconde hoe het spel ervoor staat.
+  async function volg() {
+    while (token) {
+      try {
+        toon(await vraag("/api/toestand"));
+        el("fout").textContent = "";
+      } catch (fout) {
+        el("fout").textContent = fout.message;
+        if (fout.status === 401) {  // het spel is herstart of iemand anders nam je plaats in
+          token = null;
+          sessionStorage.removeItem("token");
+          toon(null);
+        }
+      }
+      await new Promise(klaar => setTimeout(klaar, 1000));
+    }
+  }
+
+  el("formulier").addEventListener("submit", async gebeurtenis => {
+    gebeurtenis.preventDefault();
+    el("knop").disabled = true;
+    el("fout").textContent = "";
+    try {
+      token = (await vraag("/api/meedoen", { naam: el("naam").value, code: el("code").value })).token;
+      sessionStorage.setItem("token", token);
+      volg();
+    } catch (fout) {
+      el("fout").textContent = fout.message;
+    }
+    el("knop").disabled = false;
+  });
+
+  // Staat de code al in de link (?code=ABC123), vul ze dan alvast in.
+  el("code").value = new URLSearchParams(location.search).get("code") || "";
+  volg();
+</script>
 </body>
 </html>

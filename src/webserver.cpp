@@ -1,13 +1,16 @@
 #include "webserver.h"
 
 #include <QFile>
+#include <QJsonDocument>
 #include <QList>
+#include <QRandomGenerator>
 #include <QTcpSocket>
 #include <QTimer>
 
 namespace zeeslag::netwerk {
 
-WebServer::WebServer(QObject* parent) : QObject(parent), server() {
+WebServer::WebServer(QObject* parent)
+    : QObject(parent), server(), code(), gastNaam(), gastToken(), laatsteTeken() {
     connect(&server, &QTcpServer::newConnection, this, &WebServer::ontvangVerbinding);
 }
 
@@ -15,6 +18,7 @@ bool WebServer::start(quint16 gewenstePoort) {
     if (server.isListening()) {
         return true;
     }
+    code = willekeurigeTekst(6);
     return server.listen(QHostAddress::Any, gewenstePoort) || server.listen(QHostAddress::Any, 0);
 }
 
@@ -29,43 +33,128 @@ void WebServer::ontvangVerbinding() {
 
 void WebServer::leesVerzoek(QTcpSocket* socket) {
     // Een verzoek kan in stukken binnenkomen. We kijken met peek() zonder iets weg te nemen, en wachten op de
-    // volgende readyRead zolang de lege regel die het einde aangeeft er nog niet is.
+    // volgende readyRead zolang het verzoek niet volledig is.
     const QByteArray ontvangen = socket->peek(MAX_VERZOEK);
-    const bool compleet = ontvangen.contains("\r\n\r\n");
-    if (!compleet && ontvangen.size() < MAX_VERZOEK) {
+    const qsizetype eindeKop = ontvangen.indexOf("\r\n\r\n");  // lege regel tussen de kop en de inhoud
+    if (eindeKop < 0 && ontvangen.size() < MAX_VERZOEK) {
         return;
+    }
+
+    // De eerste regel ziet eruit als "GET /pagina HTTP/1.1", daarna volgen regels als "Content-Length: 12".
+    Verzoek verzoek;
+    qsizetype lengte = 0;
+    bool geldig = eindeKop >= 0;
+    if (geldig) {
+        QList<QByteArray> regels = ontvangen.left(eindeKop).split('\n');
+        const QList<QByteArray> delen = regels.takeFirst().trimmed().split(' ');
+        geldig = delen.size() == 3;
+        if (geldig) {
+            verzoek.methode = delen[0];
+            verzoek.pad = delen[1].split('?').first();  // alles na ? hoort niet bij de paginanaam
+        }
+        for (const QByteArray& regel : regels) {
+            const qsizetype dubbelpunt = regel.indexOf(':');
+            const QByteArray naam = regel.left(dubbelpunt).trimmed().toLower();
+            const QByteArray waarde = regel.mid(dubbelpunt + 1).trimmed();
+            if (naam == "content-length") {
+                bool isGetal = false;
+                lengte = waarde.toInt(&isGetal);
+                geldig = geldig && isGetal && lengte >= 0;
+            } else if (naam == "x-token") {
+                verzoek.token = waarde;
+            }
+        }
+    }
+    const qsizetype beginInhoud = eindeKop + 4;
+    geldig = geldig && lengte <= MAX_VERZOEK - beginInhoud;
+    if (geldig && ontvangen.size() < beginInhoud + lengte) {
+        return;  // de inhoud is nog onderweg
     }
 
     // Er is genoeg gelezen om te antwoorden: luister niet meer naar deze socket en maak hem leeg.
     disconnect(socket, &QTcpSocket::readyRead, this, nullptr);
     socket->readAll();
-
-    // De eerste regel ziet eruit als "GET /pagina HTTP/1.1".
-    const QList<QByteArray> delen = ontvangen.left(ontvangen.indexOf("\r\n")).split(' ');
-    if (!compleet || delen.size() != 3) {
-        stuur(socket, "400 Bad Request", "text/plain", "Ongeldig verzoek");
+    if (!geldig) {
+        stuurFout(socket, "400 Bad Request", tr("Ongeldig verzoek"));
         return;
     }
-    const QByteArray pad = delen[1].split('?').first();  // alles na ? hoort niet bij de paginanaam
-    beantwoord(socket, delen[0], pad);
+    verzoek.inhoud = ontvangen.mid(beginInhoud, lengte);
+    beantwoord(socket, verzoek);
 }
 
-void WebServer::beantwoord(QTcpSocket* socket, const QByteArray& methode, const QByteArray& pad) {
-    if (pad != "/") {
-        stuur(socket, "404 Not Found", "text/plain", "Deze pagina bestaat niet");
-        return;
+void WebServer::beantwoord(QTcpSocket* socket, const Verzoek& verzoek) {
+    if (verzoek.methode == "GET" && verzoek.pad == "/") {
+        stuurPagina(socket);
+    } else if (verzoek.methode == "POST" && verzoek.pad == "/api/meedoen") {
+        verwerkMeedoen(socket, verzoek);
+    } else if (!verzoek.pad.startsWith("/api/")) {
+        stuurFout(socket, "404 Not Found", tr("Deze pagina bestaat niet"));
+    } else if (gastToken.isEmpty() || verzoek.token != gastToken) {
+        // Alles hieronder is alleen voor de gast die met de juiste code meedoet.
+        stuurFout(socket, "401 Unauthorized", tr("Je doet niet mee met dit spel"));
+    } else {
+        laatsteTeken.start();
+        if (verzoek.methode == "GET" && verzoek.pad == "/api/toestand") {
+            stuurToestand(socket);
+        } else {
+            stuurFout(socket, "404 Not Found", tr("Deze actie bestaat niet"));
+        }
     }
-    if (methode != "GET") {
-        stuur(socket, "405 Method Not Allowed", "text/plain", "Alleen GET is toegelaten");
-        return;
-    }
+}
+
+void WebServer::stuurPagina(QTcpSocket* socket) {
     // De pagina zit als Qt-resource in het programma zelf, dus er moet geen los bestand naast de .exe staan.
     QFile pagina(":/web/index.html");
     if (!pagina.open(QIODevice::ReadOnly)) {
-        stuur(socket, "500 Internal Server Error", "text/plain", "De pagina ontbreekt in het programma");
+        stuurFout(socket, "500 Internal Server Error", tr("De pagina ontbreekt in het programma"));
         return;
     }
     stuur(socket, "200 OK", "text/html", pagina.readAll());
+}
+
+void WebServer::verwerkMeedoen(QTcpSocket* socket, const Verzoek& verzoek) {
+    const QJsonObject gegevens = QJsonDocument::fromJson(verzoek.inhoud).object();
+    const QString naam = gegevens["naam"].toString().simplified().left(MAX_NAAM);
+    if (gegevens["code"].toString().trimmed().toUpper() != code) {
+        stuurFout(socket, "403 Forbidden", tr("Deze code klopt niet"));
+    } else if (naam.isEmpty()) {
+        stuurFout(socket, "400 Bad Request", tr("Vul je naam in"));
+    } else if (isGastAanwezig()) {
+        stuurFout(socket, "409 Conflict", tr("Er doet al iemand mee"));
+    } else {
+        gastNaam = naam;
+        gastToken = willekeurigeTekst(32).toLatin1();
+        laatsteTeken.start();
+        stuurJson(socket, "200 OK", {{"token", QString::fromLatin1(gastToken)}});
+        emit gastVerbonden(gastNaam);
+    }
+}
+
+void WebServer::stuurToestand(QTcpSocket* socket) {
+    stuurJson(socket, "200 OK", {{"naam", gastNaam}});
+}
+
+bool WebServer::isGastAanwezig() const {
+    // De pagina vraagt elke seconde naar de toestand. Blijft dat lang uit, dan is de gast weg en mag er iemand
+    // (of hijzelf opnieuw) zijn plaats innemen.
+    return !gastToken.isEmpty() && laatsteTeken.isValid() && !laatsteTeken.hasExpired(MAX_STILTE);
+}
+
+QString WebServer::willekeurigeTekst(int lengte) {
+    static const QString tekens = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";  // zonder I, O, 0 en 1: die lijken op elkaar
+    QString tekst;
+    for (int i = 0; i < lengte; ++i) {
+        tekst += tekens[QRandomGenerator::system()->bounded(static_cast<int>(tekens.size()))];
+    }
+    return tekst;
+}
+
+void WebServer::stuurJson(QTcpSocket* socket, const QByteArray& status, const QJsonObject& object) {
+    stuur(socket, status, "application/json", QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+void WebServer::stuurFout(QTcpSocket* socket, const QByteArray& status, const QString& reden) {
+    stuurJson(socket, status, {{"fout", reden}});
 }
 
 void WebServer::stuur(QTcpSocket* socket, const QByteArray& status, const QByteArray& soort,
