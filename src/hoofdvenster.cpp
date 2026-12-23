@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -9,6 +10,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStatusBar>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "bordwidget.h"
@@ -41,7 +43,8 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     volgendSchip(0),
     richting(logica::Richting::Horizontaal),
     moeilijkeModus(false),
-    rng(std::random_device{}()) {
+    rng(std::random_device{}()),
+    webServer() {
     setWindowTitle(tr("Zeeslag"));
 
     QFont titelLettertype = eigenTitel->font();
@@ -106,6 +109,8 @@ void HoofdVenster::bouwMenu() {
     connect(makkelijk, &QAction::triggered, this, [this] { nieuwSpel(false); });
     QAction* moeilijk = spelMenu->addAction(tr("Nieuw spel: m&oeilijk"));
     connect(moeilijk, &QAction::triggered, this, [this] { nieuwSpel(true); });
+    QAction* website = spelMenu->addAction(tr("&Website openen"));
+    connect(website, &QAction::triggered, this, &HoofdVenster::openWebsite);
     spelMenu->addSeparator();
     QAction* afsluiten = spelMenu->addAction(tr("&Afsluiten"));
     afsluiten->setShortcut(QKeySequence::Quit);
@@ -317,6 +322,16 @@ void HoofdVenster::toonWinnaar(int winnaar) {
     if (knop == QMessageBox::Yes) {
         nieuwSpel(moeilijkeModus);
     }
+}
+
+void HoofdVenster::openWebsite() {
+    if (!webServer.start()) {
+        QMessageBox::warning(this, tr("Website"), tr("De website kon niet gestart worden."));
+        return;
+    }
+    const QString adres = QString("http://localhost:%1/").arg(webServer.getPoort());
+    statusBar()->showMessage(tr("De website draait op %1").arg(adres));
+    QDesktopServices::openUrl(QUrl(adres));
 }
 
 void HoofdVenster::keyPressEvent(QKeyEvent* event) {

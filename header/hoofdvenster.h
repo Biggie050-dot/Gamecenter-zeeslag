@@ -7,6 +7,7 @@
 #include "coordinaat.h"
 #include "schip.h"
 #include "spel.h"
+#include "webserver.h"
 
 class QLabel;
 class QPushButton;
@@ -36,6 +37,7 @@ private slots:
     void verwerkSchot(int doelSpeler, zeeslag::logica::Coordinaat vak, zeeslag::logica::SchotResultaat resultaat);
     void verwerkBeurt(int beurt);
     void toonWinnaar(int winnaar);
+    void openWebsite();
 
 private:
     void bouwMenu();
@@ -58,6 +60,7 @@ private:
     logica::Richting richting;
     bool moeilijkeModus;
     std::mt19937 rng;
+    netwerk::WebServer webServer;
 };
 
 }  // namespace zeeslag::gui

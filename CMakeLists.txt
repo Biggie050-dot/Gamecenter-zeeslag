@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Network)
 
 qt_add_executable(Zeeslag
     src/main.cpp
@@ -25,9 +25,12 @@ qt_add_executable(Zeeslag
     header/spel.h src/spel.cpp
     header/bordwidget.h src/bordwidget.cpp
     header/hoofdvenster.h src/hoofdvenster.cpp
+    # Website voor de tweede speler
+    header/webserver.h src/webserver.cpp
 )
+qt_add_resources(Zeeslag "web" PREFIX "/" FILES web/index.html)
 target_include_directories(Zeeslag PRIVATE header)
-target_link_libraries(Zeeslag PRIVATE Qt6::Widgets Qt6::Concurrent)
+target_link_libraries(Zeeslag PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network)
 set_target_properties(Zeeslag PROPERTIES WIN32_EXECUTABLE ON MACOSX_BUNDLE ON)
 
 if(MSVC)
