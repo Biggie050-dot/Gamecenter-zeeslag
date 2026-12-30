@@ -57,5 +57,7 @@ Vereiste 1: 1. UML diagram of the entire planned project
 
 ## Bugtickets
 
-- Opgelost bugticket: *nog in te vullen*
+Vereiste 54: 54. solve bug ticket (with pull request or commit message issue link and issue branch)
+
+- Opgelost bugticket: [issue #1](https://github.com/Biggie050-dot/Gamecenter-zeeslag/issues/1), opgelost in [pull request #2](https://github.com/Biggie050-dot/Gamecenter-zeeslag/pull/2) op de branch `issue-1-poort-bezet`. De link voor een vriend opende een ander programma als poort 8080 al bezet was.
 - Gemeld bugticket bij een ander project: *nog in te vullen*
