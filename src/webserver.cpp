@@ -25,7 +25,14 @@ bool WebServer::start(quint16 gewenstePoort) {
         return true;
     }
     code = willekeurigeTekst(6);
-    return server.listen(QHostAddress::Any, gewenstePoort) || server.listen(QHostAddress::Any, 0);
+    // Alleen IPv4, net als de link die we tonen. Met QHostAddress::Any (IPv4 en IPv6 samen) kan Windows de poort ook
+    // geven als een ander programma ze op IPv4 al gebruikt. Je vriend komt dan bij dat andere programma terecht.
+    for (int poging = 0; poging < 10; ++poging) {
+        if (server.listen(QHostAddress::AnyIPv4, static_cast<quint16>(gewenstePoort + poging))) {
+            return true;
+        }
+    }
+    return server.listen(QHostAddress::AnyIPv4, 0);
 }
 
 void WebServer::setSpel(Spel* nieuwSpel) {

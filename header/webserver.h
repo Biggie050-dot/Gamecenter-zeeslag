@@ -36,8 +36,8 @@ class WebServer : public QObject {
 public:
     explicit WebServer(QObject* parent = nullptr);
 
-    /// Begint te luisteren en kiest een nieuwe code. Is de gewenste poort bezet, dan kiest het systeem een vrije
-    /// poort. Geeft false terug als geen enkele poort lukt.
+    /// Begint te luisteren en kiest een nieuwe code. Is de gewenste poort bezet, dan proberen we de negen
+    /// volgende, en daarna kiest het systeem een vrije poort. Geeft false terug als geen enkele poort lukt.
     bool start(quint16 gewenstePoort = 8080);
 
     bool isActief() const { return server.isListening(); }
