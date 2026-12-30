@@ -28,6 +28,9 @@ qt_add_executable(Zeeslag
     header/hoofdvenster.h src/hoofdvenster.cpp
     # Opslaan en laden
     header/spelopslag.h src/spelopslag.cpp
+    # Schaken
+    header/stelling.h src/stelling.cpp
+    header/schaakpartij.h src/schaakpartij.cpp
     # Website voor de tweede speler
     header/webserver.h src/webserver.cpp
 )
@@ -69,7 +72,8 @@ qt_add_executable(tst_venster tests/tst_venster.cpp ${LOGICA}
     header/hoofdvenster.h src/hoofdvenster.cpp
 )
 target_link_libraries(tst_venster PRIVATE Qt6::Widgets Qt6::OpenGL)
-foreach(test tst_logica tst_spel tst_opslag tst_venster)
+qt_add_executable(tst_schaak tests/tst_schaak.cpp src/stelling.cpp src/schaakpartij.cpp)
+foreach(test tst_logica tst_spel tst_opslag tst_venster tst_schaak)
     target_include_directories(${test} PRIVATE header)
     target_include_directories(${test} SYSTEM PRIVATE extern)
     target_link_libraries(${test} PRIVATE Qt6::Concurrent Qt6::Network Qt6::Test)
