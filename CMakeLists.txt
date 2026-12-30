@@ -25,11 +25,14 @@ qt_add_executable(Zeeslag
     header/spel.h src/spel.cpp
     header/bordwidget.h src/bordwidget.cpp
     header/hoofdvenster.h src/hoofdvenster.cpp
+    # Opslaan en laden
+    header/spelopslag.h src/spelopslag.cpp
     # Website voor de tweede speler
     header/webserver.h src/webserver.cpp
 )
 qt_add_resources(Zeeslag "web" PREFIX "/" FILES web/index.html)
 target_include_directories(Zeeslag PRIVATE header)
+target_include_directories(Zeeslag SYSTEM PRIVATE extern)  # nlohmann/json: één headerbestand, zit in dit project
 target_link_libraries(Zeeslag PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network)
 set_target_properties(Zeeslag PROPERTIES WIN32_EXECUTABLE ON MACOSX_BUNDLE ON)
 
@@ -52,8 +55,13 @@ qt_add_executable(tst_spel tests/tst_spel.cpp ${LOGICA}
     header/spel.h src/spel.cpp
     header/webserver.h src/webserver.cpp
 )
-foreach(test tst_logica tst_spel)
+qt_add_executable(tst_opslag tests/tst_opslag.cpp ${LOGICA}
+    header/spel.h src/spel.cpp
+    header/spelopslag.h src/spelopslag.cpp
+)
+foreach(test tst_logica tst_spel tst_opslag)
     target_include_directories(${test} PRIVATE header)
+    target_include_directories(${test} SYSTEM PRIVATE extern)
     target_link_libraries(${test} PRIVATE Qt6::Concurrent Qt6::Network Qt6::Test)
     if(MSVC)
         target_compile_options(${test} PRIVATE /utf-8)

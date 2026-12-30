@@ -31,8 +31,9 @@ public:
     // tot die thread klaar is; anders zou de thread verder werken op spelers die al opgeruimd zijn.
     ~Spel() override;
 
-    /// Start het spel. Beide vloten moeten compleet zijn. Speler 1 begint.
-    void start();
+    /// Start het spel. Beide vloten moeten compleet zijn. Een nieuw spel begint bij jou (0); bij een geladen spel geef
+    /// je mee wie er aan de beurt was.
+    void start(int eersteBeurt = 0);
 
     spelers::Speler& getSpeler(int index) { return *spelers[static_cast<std::size_t>(index)]; }
     const spelers::Speler& getSpeler(int index) const { return *spelers[static_cast<std::size_t>(index)]; }

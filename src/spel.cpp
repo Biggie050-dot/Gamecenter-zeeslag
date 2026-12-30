@@ -26,12 +26,12 @@ Spel::~Spel() {
     computerDenkt->waitForFinished();
 }
 
-void Spel::start() {
+void Spel::start(int eersteBeurt) {
     if (!spelers[0]->getBord().vlootCompleet() || !spelers[1]->getBord().vlootCompleet()) {
         throw std::logic_error("Beide vloten moeten compleet zijn voor het spel kan starten");
     }
     gestart = true;
-    beurt = 0;
+    beurt = eersteBeurt;
     speelBeurt();
 }
 
