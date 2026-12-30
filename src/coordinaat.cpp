@@ -27,8 +27,9 @@ bool Coordinaat::ligtOpBord(int rij, int kolom) {
 }
 
 // Vereiste 44: 44. useful string class usage (c++ functionality)
-// naam() bouwt met std::string "B7" op voor de statusbalk; vanTekst() doet het omgekeerde en controleert de
-// invoer met size(), toupper en std::stoi. Later gebruikt het netwerkprotocol dezelfde notatie.
+// naam() bouwt met std::string "B7" op voor de statusbalk, het bewaarde spel en de website. vanTekst() doet het
+// omgekeerde en controleert de invoer met size(), toupper en std::stoi, want een schot van de website of uit een
+// bestand kan onzin bevatten.
 std::string Coordinaat::naam() const {
     std::string resultaat(1, static_cast<char>('A' + rij));
     resultaat += std::to_string(kolom + 1);
@@ -53,8 +54,8 @@ Coordinaat Coordinaat::vanTekst(const std::string& tekst) {
     return Coordinaat(rij, kolom);
 }
 
-bool Coordinaat::operator==(const Coordinaat& ander) const {
-    return rij == ander.rij && kolom == ander.kolom;
+bool operator==(const Coordinaat& a, const Coordinaat& b) {
+    return a.rij == b.rij && a.kolom == b.kolom;
 }
 
 std::ostream& operator<<(std::ostream& uit, const Coordinaat& c) {

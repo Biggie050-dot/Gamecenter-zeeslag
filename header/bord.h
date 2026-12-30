@@ -21,9 +21,10 @@ enum class SchotResultaat { Mis, Raak, Gezonken };
 // functie het vak aanpassen én de treffer aan het juiste schip doorgeven.
 //
 // Vereiste 3: 3. useful and correct encapsulation (explain why)
-// vakken en schepen zijn private. Van buitenaf kan het bord alleen via plaatsSchip() en schiet() veranderen,
-// en die controleren alle spelregels (niet overlappen, niet tegen elkaar, niet twee keer op hetzelfde vak).
-// Daardoor kan een bord nooit in een ongeldige toestand raken, wat de GUI of de computer ook probeert.
+// vakken en schepen zijn private. Van buitenaf kun je geen los vak wijzigen, alleen een schip plaatsen, schieten of
+// alles wissen. plaatsSchip() en schiet() controleren daarbij alle spelregels (niet overlappen, niet tegen elkaar, niet
+// twee keer op hetzelfde vak). Daardoor kan een bord nooit in een ongeldige toestand raken, wat de GUI, de computer of
+// de website ook probeert.
 class Bord {
 public:
     // Vereiste 21: 21. at least 2 default constructors
@@ -31,10 +32,7 @@ public:
     // plaatst daarna zijn vloot.
     Bord();
 
-    // Vereiste 23: 23. at least 2 copy constructors
-    // De SlimmeComputer en de unit tests werken op een kopie van een bord, zodat ze kunnen uitproberen zonder het
-    // echte spelbord te wijzigen. De kopie neemt vakken en schepen over; omdat het bord geen pointers naar zijn
-    // schepen bewaart, is een gewone ledenkopie veilig.
+    /// De kopie neemt vakken en schepen over. De website bouwt zo een nieuw bord en zet het pas over als alles klopt.
     Bord(const Bord& ander);
     Bord& operator=(const Bord& ander) = default;
 

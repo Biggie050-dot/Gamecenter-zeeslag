@@ -20,8 +20,9 @@ public:
     static constexpr int GROOTTE = 10;  // het bord is GROOTTE x GROOTTE vakken
 
     // Vereiste 21: 21. at least 2 default constructors
-    // Een standaardcoördinaat (A1) is nodig omdat containers zoals std::array<Coordinaat, N> en QFuture<Coordinaat>
-    // (het schot van de computer, berekend in een thread) eerst een leeg object aanmaken.
+    // Soms is er al een Coordinaat nodig voor er een vak gekozen is. MensSpeler heeft bijvoorbeeld een lid keuze dat
+    // pas echt ingevuld wordt als je klikt, en Zee3D::vakOnder() vult een bestaande Coordinaat in. Die starten allebei
+    // op het geldige vak A1.
     Coordinaat();
 
     // Vereiste 22: 22. at least 2 parameterized constructors
@@ -40,18 +41,18 @@ public:
 
     static bool ligtOpBord(int rij, int kolom);
 
-    /// "B7"-notatie voor statusbalk, log en (later) netwerkberichten.
+    /// "B7"-notatie voor de statusbalk, het bewaarde spel en de website.
     std::string naam() const;
     /// Omgekeerde van naam(): "B7" -> Coordinaat(1, 6). Gooit std::invalid_argument bij ongeldige tekst.
     static Coordinaat vanTekst(const std::string& tekst);
 
-    bool operator==(const Coordinaat& ander) const;
-    bool operator!=(const Coordinaat& ander) const { return !(*this == ander); }
-
     // Vereiste 35: 35. useful friend function or class
-    // operator<< moet als vrije functie bestaan (links staat de stream, niet de Coordinaat). Als friend mag hij
-    // rechtstreeks de private velden rij en kolom lezen om "B7" te schrijven, zonder dat we daarvoor extra
-    // publieke functies moeten toevoegen.
+    // Twee vakken zijn gelijk als rij en kolom gelijk zijn. operator== is een vrije functie, zodat links en rechts van
+    // == op dezelfde manier behandeld worden. Als friend mag hij de private velden rij en kolom rechtstreeks
+    // vergelijken. Schip::ligtOp() heeft dit nodig: std::find zoekt met == of een schot op een vak van het schip valt.
+    friend bool operator==(const Coordinaat& a, const Coordinaat& b);
+    friend bool operator!=(const Coordinaat& a, const Coordinaat& b) { return !(a == b); }
+    /// Schrijft "B7" naar een stream.
     friend std::ostream& operator<<(std::ostream& uit, const Coordinaat& c);
 
 private:

@@ -8,9 +8,9 @@
 namespace zeeslag::spelers {
 
 // Vereiste 8: 8. useful and correct abstract base class
-// Een "algemene speler" kan geen schot kiezen: een mens klikt, de computer rekent, (later) een netwerkspeler wacht
-// op een bericht. Daarom is kiesSchot() pure virtual en kan Speler zelf niet aangemaakt worden. Wat wél voor
-// iedereen hetzelfde is (naam, eigen bord), staat hier één keer.
+// Een "algemene speler" kan geen schot kiezen: een mens klikt (in het venster of op de website) en de computer rekent.
+// Daarom is kiesSchot() pure virtual en kan Speler zelf niet aangemaakt worden. Wat wél voor iedereen hetzelfde is
+// (naam, eigen bord), staat hier één keer.
 //
 // Vereiste 2: 2. useful and correct abstraction (explain why)
 // Spel werkt alleen met deze interface: "geef me een schot" en "dit was het resultaat". Hoe een speler zijn schot
@@ -43,9 +43,10 @@ public:
     virtual void ontvangInvoer(const logica::Coordinaat& vak);
 
     // Vereiste 32: 32. useful getters and setters for member variables
-    // getNaam() geeft de naam terug voor de statusbalk en de overwinningsmelding. setNaam() doet meer dan gewoon
-    // toekennen: spaties vooraan en achteraan worden weggehaald, een lege naam wordt geweigerd en de naam wordt
-    // ingekort tot 20 tekens, zodat ze altijd in de GUI past.
+    // getNaam() geeft de naam terug voor de statusbalk en de overwinningsmelding. Met setNaam() krijgt je tegenstander
+    // de naam die je vriend op de website invulde. Ze doet meer dan gewoon toekennen: spaties vooraan en achteraan gaan
+    // weg, een lege naam wordt geweigerd en een te lange naam wordt ingekort tot 20 bytes, zodat hij altijd in het
+    // venster past.
     const std::string& getNaam() const { return naam; }
     void setNaam(const std::string& nieuweNaam);
 

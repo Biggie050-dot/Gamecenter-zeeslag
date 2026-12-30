@@ -106,9 +106,10 @@ bool Spel::voerSchotUit(const logica::Coordinaat& vak) {
     }
 
     // Vereiste 27: 27. useful proven (dynamic) polymorphism
-    // huidige() is een Speler&, maar welke verwerkResultaat() hier loopt, wordt pas tijdens het uitvoeren beslist:
-    // voor een MensSpeler of ComputerSpeler doet ze niets, voor een SlimmeComputer onthoudt ze de treffer en
-    // schakelt ze over op jagen. Je ziet het verschil in het spel: na een treffer schiet de slimme computer ernaast.
+    // huidige() is een Speler&, maar welke verwerkResultaat() hier loopt, wordt pas tijdens het uitvoeren beslist: voor
+    // een MensSpeler of ComputerSpeler doet ze niets, voor een SlimmeComputer onthoudt ze de treffer. Je ziet het
+    // verschil in het spel: na een treffer schiet de slimme computer op de vakken naast die treffer, terwijl de
+    // makkelijke computer gewoon willekeurig verder schiet.
     huidige().verwerkResultaat(vak, resultaat);
     emit schotGelost(1 - beurt, vak, resultaat);
 

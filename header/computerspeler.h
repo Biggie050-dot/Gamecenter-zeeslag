@@ -14,8 +14,8 @@ namespace zeeslag::spelers {
 class ComputerSpeler : public Speler {
 public:
     // Vereiste 30: 30. default values in function definition
-    // Een computerspeler heet standaard "Computer". In het menu maken we hem zonder naam aan; in tests kunnen we
-    // een herkenbare naam meegeven.
+    // Een computerspeler heet standaard "Computer". HoofdVenster maakt hem voor een nieuw spel dus zonder naam aan. Bij
+    // het laden van een bewaard spel geeft SpelOpslag de naam uit het bestand mee.
     explicit ComputerSpeler(const std::string& naam = "Computer");
 
     logica::Coordinaat kiesSchot(const logica::Bord& doelBord) override;

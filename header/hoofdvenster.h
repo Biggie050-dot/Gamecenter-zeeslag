@@ -25,9 +25,10 @@ class Zee3D;
 enum class Tegenstander { MakkelijkeComputer, SlimmeComputer, Vriend };
 
 // Vereiste 56: 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield)
-// Het hele spel speel je met de muis: je schuift een schip over het bord en ziet meteen of het daar mag liggen, je draait
-// het met een rechtsklik, en je schiet door op het bord van de tegenstander te klikken. Beide borden tekenen we zelf en
-// tonen treffers, missers en gezonken schepen; een blauw kader toont wie aan de beurt is.
+// Het hele spel speel je met de muis in een 3D-beeld: je schuift een schip over het water en ziet meteen in het groen
+// of rood of het daar mag liggen, je draait het met een rechtsklik, en je schiet door op het bord van de tegenstander
+// te klikken. Je ziet treffers branden en schepen zinken, en een gouden rand toont waar je nu moet klikken. Via het
+// menu kies je je tegenstander en kun je een spel bewaren en later verderspelen.
 //
 /// Hoofdvenster: menu, twee borden, knoppen om de vloot te plaatsen en een statusbalk.
 class HoofdVenster : public QMainWindow {

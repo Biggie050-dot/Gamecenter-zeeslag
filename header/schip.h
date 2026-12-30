@@ -45,7 +45,8 @@ public:
 private:
     std::string naam;
     // Vereiste 37: 37. 2 useful unsigned chars or other better usage of memory efficient type
-    // Een schip is hoogstens 5 vakken lang en kan dus hoogstens 5 keer geraakt worden: één byte volstaat ruim.
+    // Een schip is hoogstens 5 vakken lang en kan dus hoogstens 5 keer geraakt worden. Voor lengte en treffers volstaat
+    // daarom telkens 1 byte (std::uint8_t is een unsigned char) in plaats van de 4 bytes van een int.
     std::uint8_t lengte;
     // Vereiste 31: 31. useful member variabel
     // treffers onthoudt hoeveel vakken van dit schip al geraakt zijn. Daarmee beslist isGezonken() of het

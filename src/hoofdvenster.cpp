@@ -103,9 +103,10 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     bouwMenu();
 
     // Vereiste 52: 52. useful usage of signals/slots
-    // De borden weten niets van het spel: ze zenden alleen "er is op dit vak geklikt" uit. Hier koppelen we die
-    // signalen aan de juiste slots: op je eigen bord plaats je schepen, op het vijandelijke bord schiet je (zie ook
-    // de koppeling met Spel in nieuwSpel()). Zo blijven BordWidget en Spel los van elkaar en herbruikbaar.
+    // De borden (BordWidget en Zee3D) weten niets van het spel: ze zenden alleen het signaal "er is op dit vak geklikt"
+    // uit. Hier koppelen we die signalen aan de juiste slots: een klik op je eigen bord plaatst een schip. In
+    // zetSpelKlaar() koppelen we een klik op het bord van de vijand aan Spel::verwerkKlik(), die schiet. Daardoor
+    // konden we het 3D-beeld toevoegen zonder iets aan Spel te veranderen.
     //
     // Vereiste 28: 28. useful usage of "this" (if the code does not work without it)
     // connect() moet weten welk object het slot ontvangt: this, dit venster. Zonder this kan Qt de lidfunctie

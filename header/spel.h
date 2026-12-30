@@ -49,8 +49,8 @@ public:
 public slots:
     /// De GUI meldt dat jij (speler 0) op een vak van het doelbord klikte.
     // Vereiste 39: 39. at least 4 useful const references for functions
-    // Het aangeklikte vak komt binnen als const referentie: het signaal vakGeklikt van BordWidget levert het aan, en
-    // het slot hoeft het alleen door te geven aan de speler, zonder het te wijzigen.
+    // Het aangeklikte vak komt binnen als const referentie. Het signaal van Zee3D of BordWidget levert het aan, en het
+    // slot geeft het alleen door aan de speler zonder het te wijzigen.
     void verwerkKlik(const zeeslag::logica::Coordinaat& vak);
 
 signals:

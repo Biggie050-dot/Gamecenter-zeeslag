@@ -10,8 +10,9 @@ namespace zeeslag::gui {
 
 // Vereiste 51: 51. useful Qt class (self made)
 // BordWidget is een eigen QWidget die een Bord zelf tekent in paintEvent (water, schepen, mis, raak, gezonken) en
-// muisklikken vertaalt naar een Coordinaat. Dezelfde klasse wordt twee keer gebruikt: voor je eigen vloot
-// (schepen zichtbaar) en voor de wateren van de tegenstander (schepen verborgen tot ze zinken).
+// muisklikken vertaalt naar een Coordinaat. Je ziet hem op een pc zonder OpenGL, waar het 3D-beeld niet kan. Dezelfde
+// klasse wordt twee keer gebruikt: voor je eigen vloot (schepen zichtbaar) en voor het water van de tegenstander
+// (schepen verborgen tot ze zinken).
 class BordWidget : public QWidget {
     Q_OBJECT
 

@@ -63,6 +63,13 @@ class Stelling {
 public:
     /// De beginstelling.
     Stelling();
+    // Vereiste 23: 23. at least 2 copy constructors
+    // De schaakcomputer probeert duizenden zetten uit. Stelling::na() maakt telkens met deze constructor een kopie en voert de zet
+    // daarop uit, zodat het echte spelbord niet verandert en er niets teruggedraaid moet worden. Een Stelling bevat geen pointers,
+    // enkel 64 stukken en wat gegevens over rokeren en en passant, dus gewoon alle leden kopiëren (default) is juist en snel.
+    Stelling(const Stelling& ander) = default;
+    Stelling& operator=(const Stelling& ander) = default;
+
     /// Leest een stelling in FEN-notatie, de standaard om een schaakstelling in één regel tekst te schrijven.
     /// Gooit std::invalid_argument als de tekst niet klopt.
     static Stelling vanFen(const std::string& fen);
@@ -80,6 +87,10 @@ public:
     bool isTeWeinigMateriaal() const;
     /// Gooit OngeldigeZet als de zet niet mag; de stelling verandert dan niet.
     void speel(const Zet& zet);
+    // Vereiste 39: 39. at least 4 useful const references for functions
+    // De zet komt binnen als const referentie naar een element van de lijst uit geldigeZetten(). De schaakcomputer roept dit
+    // duizenden keren per beurt op: zo wordt de zet niet telkens gekopieerd en kan de lijst waarover hij loopt niet wijzigen.
+    //
     /// De stelling na een zet uit geldigeZetten(). Kijkt niet meer na of de zet mag, want de computer probeert er duizenden.
     Stelling na(const Zet& zet) const;
 

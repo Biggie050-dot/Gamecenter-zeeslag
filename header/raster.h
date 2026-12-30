@@ -15,8 +15,8 @@ template <typename T>
 class Raster {
 public:
     // Vereiste 30: 30. default values in function definition
-    // Zonder argument staat elk vak op T{} (Vak::Water voor het bord, 0 voor de kansenkaart). Wie een andere
-    // beginwaarde wil, geeft ze gewoon mee.
+    // Zonder argument begint elk vak op T{}. SlimmeComputer::kiesSchot() maakt zo een kansenkaart waarop alles op 0
+    // staat. Bord geeft wel een beginwaarde mee (Vak::Water), zodat je daar meteen leest waarmee het bord begint.
     explicit Raster(const T& beginwaarde = T{}) { vakken.fill(beginwaarde); }
 
     T& op(const Coordinaat& c) { return vakken[index(c)]; }
@@ -30,8 +30,9 @@ private:
     }
 
     // Vereiste 45: 45. useful container class
-    // std::array heeft een vaste grootte (100 vakken) die al bij het compileren gekend is: geen dynamisch
-    // geheugen nodig, en kopiëren (bv. bij Bord(const Bord&)) gaat vanzelf.
+    // De 100 vakken van een rooster staan in één std::array. De grootte is altijd 10x10 en dus al bij het compileren
+    // gekend: er is geen dynamisch geheugen nodig zoals bij std::vector, en een Raster kopiëren kopieert vanzelf alle
+    // vakken mee.
     std::array<T, Coordinaat::GROOTTE * Coordinaat::GROOTTE> vakken;
 };
 

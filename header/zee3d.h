@@ -23,10 +23,11 @@ struct Voorwerp {
 std::vector<Voorwerp> zichtbareVoorwerpen(const logica::Bord& bord, bool toonSchepen);
 
 // Vereiste 57: 57. usage of OpenGL or other 3D engine
-// Het spel wordt in 3D getekend met OpenGL 3.3: links jouw vloot, rechts het water van je tegenstander. De vertex shader laat
-// het water golven en berekent voor elk punt de normaal, de fragment shader zorgt voor het licht en tekent het rooster.
-// Schepen, vlammen en boeien zijn eigen 3D-modellen, die met matrices op hun vak gezet worden en meedeinen op dezelfde
-// golven. Je speelt ook in 3D: bij een klik rekenen we met de omgekeerde cameramatrix uit welk vak onder de muis ligt.
+// Zeeslag wordt in 3D getekend met OpenGL 3.3: links jouw vloot, rechts het water van je tegenstander. De vertex shader
+// laat het water golven en berekent voor elk punt de normaal, de fragment shader zorgt voor het licht en tekent het
+// rooster. Schepen, vlammen en boeien zijn eigen 3D-modellen, die met matrices op hun vak gezet worden en meedeinen op
+// dezelfde golven. Je speelt ook in 3D: bij een klik rekenen we met de omgekeerde cameramatrix uit welk vak onder de
+// muis ligt. Het schaakbord (SchaakBord3D) gebruikt dezelfde basis, Beeld3D.
 class Zee3D : public gamecenter::Beeld3D {
     Q_OBJECT
 

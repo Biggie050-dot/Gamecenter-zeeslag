@@ -75,7 +75,7 @@ void SlimmeComputer::berekenKansen(const logica::Bord& doelBord, logica::Raster<
 }
 
 logica::Coordinaat SlimmeComputer::kiesSchot(const logica::Bord& doelBord) {
-    logica::Raster<int> kaart(0);
+    logica::Raster<int> kaart;
     berekenKansen(doelBord, kaart);
 
     int hoogste = 0;

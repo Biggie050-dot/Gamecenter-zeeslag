@@ -37,6 +37,8 @@ Jullie moeten op hetzelfde netwerk (wifi) zitten.
 
 Vereiste 20: 20. working build manual as readme on GitHub (project must be possible to build from scratch on a clean PC)
 
+Met deze stappen bouw je het project vanaf nul op een pc waar nog niets op staat. Alleen Qt moet je installeren: de andere bibliotheek (nlohmann/json) en de website zitten in dit project.
+
 ### Windows
 
 1. Download de Qt Online Installer op <https://www.qt.io/download-qt-installer> en maak een gratis Qt-account.
@@ -62,6 +64,8 @@ cmake --build build
 ## UML
 
 Vereiste 1: 1. UML diagram of the entire planned project
+
+Het diagram toont alle belangrijke klassen van het Gamecenter. `StartVenster` opent Zeeslag (`HoofdVenster`) of schaken (`SchaakVenster`). Wat beide spellen delen, staat één keer in de abstracte klassen `Beeld3D` (3D-beeld) en `GastServer` (website voor een vriend).
 
 ![UML-diagram](uml.png)
 
