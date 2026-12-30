@@ -46,7 +46,15 @@
   .vak.schip { background: #5d6f84; }
   .vak.mag { background: #22a05a; }
   .vak.magniet { background: #dc3232; }
-  .bord.plaatsen .vak { cursor: pointer; }
+  .vak { font-size: 18px; line-height: 1; color: #43607c; }
+  .vak.raak { color: #c93a1c; font-weight: 700; }
+  .vak.gezonken { background: #8c2020; color: #ffffff; font-weight: 700; }
+  .bord.plaatsen .vak, .bord.schieten .vak:not(:disabled) { cursor: pointer; }
+  .bord.schieten .vak:not(:disabled):hover { background: #ffd08a; }
+  .bord.schieten { outline: 4px solid #ffb84d; outline-offset: 6px; border-radius: 4px; }
+  .borden { display: flex; flex-wrap: wrap; gap: 24px 40px; justify-content: center; margin-top: 16px; }
+  h2 { margin: 0; font-size: 20px; }
+  #laatste { min-height: 24px; margin-top: 4px; color: #ffffff; }
 </style>
 </head>
 <body>
@@ -64,7 +72,17 @@
 
     <section id="spel" hidden>
       <p id="uitleg" aria-live="polite"></p>
-      <div id="eigenBord" class="bord"></div>
+      <p id="laatste" aria-live="polite"></p>
+      <div class="borden">
+        <div id="vijand" hidden>
+          <h2>Bord van je vriend</h2>
+          <div id="vijandBord" class="bord"></div>
+        </div>
+        <div id="eigen" hidden>
+          <h2>Jouw vloot</h2>
+          <div id="eigenBord" class="bord"></div>
+        </div>
+      </div>
       <div id="knoppen" class="knoppen">
         <button class="knop rustig" id="draai">Draaien</button>
         <button class="knop rustig" id="willekeurig">Willekeurig</button>
@@ -83,6 +101,7 @@
   let geplaatst = [];                           // schepen die je al neerzette: {rij, kolom, verticaal}
   let verticaal = false;
   let aangewezen = null;                        // vak onder de muis: {rij, kolom}
+  let geenVerbinding = false;
 
   // ---- Praten met het spel ----
 
@@ -116,9 +135,13 @@
       if (andereFase) {
         geplaatst = [];
       }
-      el("fout").textContent = "";
+      if (gegevens || geenVerbinding) {  // laat andere uitleg staan tot je iets doet
+        el("fout").textContent = "";
+      }
+      geenVerbinding = false;
     } catch (fout) {
       el("fout").textContent = fout.message;
+      geenVerbinding = !fout.status;
       if (fout.status === 401) {  // het spel is herstart of iemand anders nam je plaats in
         token = null;
         toestand = null;
@@ -197,7 +220,7 @@
         vak.className = "vak";
         vak.dataset.rij = rij;
         vak.dataset.kolom = kolom;
-        vak.setAttribute("aria-label", letter + (kolom + 1));
+        vak.dataset.naam = letter + (kolom + 1);
         bord.append(vak);
       }
     }
@@ -218,8 +241,31 @@
       wachten: `Hallo ${toestand.naam}, je doet mee! Wacht tot je vriend een spel begint.`,
       plaatsen: "Je vloot wordt verstuurd...",
       klaar: "Je vloot staat klaar. Wacht tot je vriend het spel start.",
-      spelen: "Het spel is begonnen!"
+      spelen: toestand.jouwBeurt ? "Jouw beurt! Kies een vak op het bord van je vriend." : "Je vriend is aan de beurt...",
+      gedaan: (toestand.gewonnen ? "Gewonnen! Je hebt alle schepen laten zinken." : "Verloren. Al je schepen zijn gezonken.") +
+        " Wacht hier als je nog een spel wilt spelen."
     }[toestand.fase];
+  }
+
+  function laatsteSchot() {
+    const schot = toestand.laatsteSchot;
+    if (!schot || !schot.vak) {
+      return "";
+    }
+    const gevolg = schot.resultaat === "gezonken" ? `${schot.schip.toLowerCase()} gezonken!` : schot.resultaat;
+    return `${schot.vanJou ? "Jij schoot" : "Je vriend schoot"} op ${schot.vak}: ${gevolg}`;
+  }
+
+  // Tekent de letters van het spel op een bord: . = water, S = schip, m = mis, r = raak, g = gezonken.
+  function tekenVakken(bord, letters) {
+    bord.querySelectorAll(".vak").forEach((vak, i) => {
+      const letter = letters[i];
+      vak.classList.toggle("schip", letter === "S" || (letter === "r" && bord.id === "eigenBord"));
+      vak.classList.toggle("raak", letter === "r");
+      vak.classList.toggle("gezonken", letter === "g");
+      vak.textContent = { m: "●", r: "✕", g: "✕" }[letter] || "";
+      vak.setAttribute("aria-label", vak.dataset.naam + ({ m: " mis", r: " raak", g: " gezonken", S: " schip" }[letter] || ""));
+    });
   }
 
   function teken() {
@@ -230,12 +276,23 @@
     }
     const fase = toestand.fase;
     el("uitleg").textContent = uitleg();
-    el("eigenBord").hidden = fase === "wachten";
+    el("laatste").textContent = laatsteSchot();
+    el("eigen").hidden = fase === "wachten";
+    el("vijand").hidden = !toestand.vijandBord;
     el("eigenBord").classList.toggle("plaatsen", Boolean(volgendSchip()));
     el("knoppen").hidden = fase !== "plaatsen" && fase !== "klaar";
     el("draai").disabled = !volgendSchip();
     if (fase === "wachten") {
       return;
+    }
+
+    tekenVakken(el("eigenBord"), toestand.eigenBord);
+    if (toestand.vijandBord) {
+      tekenVakken(el("vijandBord"), toestand.vijandBord);
+      el("vijandBord").classList.toggle("schieten", toestand.jouwBeurt);
+      el("vijandBord").querySelectorAll(".vak").forEach((vak, i) => {
+        vak.disabled = !toestand.jouwBeurt || toestand.vijandBord[i] !== ".";
+      });
     }
 
     const schepen = fase === "plaatsen" ? bezet() : [];
@@ -244,7 +301,9 @@
     const mag = magHier(voorbeeld);
     el("eigenBord").querySelectorAll(".vak").forEach((vak, i) => {
       const hier = v => v.rij === Math.floor(i / GROOTTE) && v.kolom === i % GROOTTE;
-      vak.classList.toggle("schip", toestand.eigenBord[i] === "S" || schepen.some(hier));
+      if (schepen.some(hier)) {
+        vak.classList.add("schip");
+      }
       vak.classList.toggle("mag", mag && voorbeeld.some(hier));
       vak.classList.toggle("magniet", !mag && voorbeeld.some(hier));
     });
@@ -284,6 +343,12 @@
       plaats(vak);
     }
   });
+  el("vijandBord").addEventListener("click", gebeurtenis => {
+    const vak = gebeurtenis.target.closest(".vak");
+    if (vak && !vak.disabled) {
+      werkBij("/api/schot", { vak: vak.dataset.naam });
+    }
+  });
   el("eigenBord").addEventListener("pointermove", gebeurtenis => {
     if (gebeurtenis.pointerType === "mouse") {  // op een gsm is er geen muis die ergens boven zweeft
       aangewezen = vakVan(gebeurtenis);
@@ -305,6 +370,7 @@
   });
 
   maakBord(el("eigenBord"));
+  maakBord(el("vijandBord"));
   // Staat de code al in de link (?code=ABC123), vul ze dan alvast in.
   el("code").value = new URLSearchParams(location.search).get("code") || "";
   volg();

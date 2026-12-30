@@ -19,6 +19,11 @@ class BordWidget;
 /// Tegen wie je speelt.
 enum class Tegenstander { MakkelijkeComputer, SlimmeComputer, Vriend };
 
+// Vereiste 56: 56. meaningful usage of a GUI (not just a screen that shows some text and a textfield)
+// Het hele spel speel je met de muis: je schuift een schip over het bord en ziet meteen of het daar mag liggen, je draait
+// het met een rechtsklik, en je schiet door op het bord van de tegenstander te klikken. Beide borden tekenen we zelf en
+// tonen treffers, missers en gezonken schepen; een blauw kader toont wie aan de beurt is.
+//
 /// Hoofdvenster: menu, twee borden, knoppen om de vloot te plaatsen en een statusbalk.
 class HoofdVenster : public QMainWindow {
     Q_OBJECT
@@ -47,6 +52,7 @@ private:
     void bouwMenu();
     void werkPlaatsingBij();
     void werkVijandTitelBij();
+    void toonLink();
     bool isAanHetPlaatsen() const;
     logica::Bord& mijnBord();
 

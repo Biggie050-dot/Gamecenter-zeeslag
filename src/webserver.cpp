@@ -6,7 +6,7 @@
 #include <QList>
 #include <QRandomGenerator>
 #include <QTcpSocket>
-#include <QTimer>
+#include <QUdpSocket>
 #include <random>
 
 #include "fouten.h"
@@ -14,8 +14,10 @@
 namespace zeeslag::netwerk {
 
 WebServer::WebServer(QObject* parent)
-    : QObject(parent), server(), spel(), code(), gastNaam(), gastToken(), laatsteTeken() {
+    : QObject(parent), server(), spel(), code(), gastNaam(), gastToken(), laatsteTeken(), gastGemeld(false), gastTimer(), laatsteSchot() {
     connect(&server, &QTcpServer::newConnection, this, &WebServer::ontvangVerbinding);
+    connect(&gastTimer, &QTimer::timeout, this, &WebServer::controleerGast);
+    gastTimer.start(1000);
 }
 
 bool WebServer::start(quint16 gewenstePoort) {
@@ -24,6 +26,27 @@ bool WebServer::start(quint16 gewenstePoort) {
     }
     code = willekeurigeTekst(6);
     return server.listen(QHostAddress::Any, gewenstePoort) || server.listen(QHostAddress::Any, 0);
+}
+
+void WebServer::setSpel(Spel* nieuwSpel) {
+    if (spel != nullptr) {
+        disconnect(spel, nullptr, this, nullptr);
+    }
+    spel = nieuwSpel;
+    laatsteSchot = {};
+    if (spel != nullptr) {
+        connect(spel, &Spel::schotGelost, this, &WebServer::bewaarSchot);
+    }
+}
+
+QString WebServer::getLink() const {
+    // Een pc heeft vaak meerdere adressen (wifi, kabel, virtuele netwerken). Door een UDP-socket te "verbinden" kiest
+    // het systeem het adres dat naar buiten gaat. Er wordt niets verstuurd: 192.0.2.1 is een testadres.
+    QUdpSocket socket;
+    socket.connectToHost("192.0.2.1", 9);
+    const bool gevonden = socket.waitForConnected(1000) && !socket.localAddress().isNull();
+    const QString adres = gevonden ? socket.localAddress().toString() : QString("localhost");
+    return QString("http://%1:%2/?code=%3").arg(adres).arg(getPoort()).arg(code);
 }
 
 void WebServer::ontvangVerbinding() {
@@ -98,11 +121,14 @@ void WebServer::beantwoord(QTcpSocket* socket, const Verzoek& verzoek) {
         stuurFout(socket, "401 Unauthorized", tr("Je doet niet mee met dit spel"));
     } else {
         laatsteTeken.start();
+        meldGast();
         if (verzoek.methode == "GET" && verzoek.pad == "/api/toestand") {
             stuurToestand(socket);
         } else if (verzoek.methode == "POST" && (verzoek.pad == "/api/vloot" || verzoek.pad == "/api/willekeurig" ||
                                                  verzoek.pad == "/api/wis")) {
             verwerkVloot(socket, verzoek);
+        } else if (verzoek.methode == "POST" && verzoek.pad == "/api/schot") {
+            verwerkSchot(socket, verzoek);
         } else {
             stuurFout(socket, "404 Not Found", tr("Deze actie bestaat niet"));
         }
@@ -132,8 +158,23 @@ void WebServer::verwerkMeedoen(QTcpSocket* socket, const Verzoek& verzoek) {
         gastNaam = naam;
         gastToken = willekeurigeTekst(32).toLatin1();
         laatsteTeken.start();
+        gastGemeld = false;
         stuurJson(socket, "200 OK", {{"token", QString::fromLatin1(gastToken)}});
+        meldGast();
+    }
+}
+
+void WebServer::meldGast() {
+    if (!gastGemeld) {
+        gastGemeld = true;
         emit gastVerbonden(gastNaam);
+    }
+}
+
+void WebServer::controleerGast() {
+    if (gastGemeld && !isGastAanwezig()) {
+        gastGemeld = false;
+        emit gastWeg(gastNaam);
     }
 }
 
@@ -147,11 +188,16 @@ void WebServer::stuurToestand(QTcpSocket* socket) {
 
     const logica::Bord& eigenBord = spel->getSpeler(1).getBord();
     if (spel->isGestart()) {
-        toestand["fase"] = "spelen";
+        // Alleen wat de gast mag weten: van jouw bord ziet hij zijn eigen schoten, niet waar je schepen liggen.
+        toestand["fase"] = spel->isGedaan() ? "gedaan" : "spelen";
+        toestand["jouwBeurt"] = !spel->isGedaan() && spel->getBeurt() == 1;
+        toestand["gewonnen"] = spel->isGedaan() && spel->getBeurt() == 1;  // wie wint, was als laatste aan de beurt
+        toestand["vijandBord"] = bordAlsTekst(spel->getSpeler(0).getBord(), false);
+        toestand["laatsteSchot"] = laatsteSchot;
     } else {
         toestand["fase"] = eigenBord.vlootCompleet() ? "klaar" : "plaatsen";
     }
-    toestand["eigenBord"] = bordAlsTekst(eigenBord);
+    toestand["eigenBord"] = bordAlsTekst(eigenBord, true);
     QJsonArray vloot;
     for (const logica::Schip& schip : logica::Schip::standaardVloot()) {
         vloot.append(QJsonObject{{"naam", QString::fromStdString(schip.getNaam())}, {"lengte", schip.getLengte()}});
@@ -187,6 +233,40 @@ void WebServer::verwerkVloot(QTcpSocket* socket, const Verzoek& verzoek) {
     emit vlootGewijzigd();
 }
 
+void WebServer::verwerkSchot(QTcpSocket* socket, const Verzoek& verzoek) {
+    if (spel == nullptr || !spel->isBeurtVanMens() || spel->getBeurt() != 1) {
+        stuurFout(socket, "409 Conflict", tr("Je bent nu niet aan de beurt"));
+        return;
+    }
+    const QString vak = QJsonDocument::fromJson(verzoek.inhoud).object()["vak"].toString();
+    try {
+        if (!spel->schietAls(1, logica::Coordinaat::vanTekst(vak.toStdString()))) {
+            stuurFout(socket, "409 Conflict", tr("Op dit vak heb je al geschoten"));
+            return;
+        }
+    } catch (const std::invalid_argument& fout) {
+        stuurFout(socket, "400 Bad Request", QString::fromStdString(fout.what()));
+        return;
+    }
+    stuurToestand(socket);
+}
+
+void WebServer::bewaarSchot(int doelSpeler, const logica::Coordinaat& vak, logica::SchotResultaat resultaat) {
+    laatsteSchot = {{"vanJou", doelSpeler == 0}, {"vak", QString::fromStdString(vak.naam())}};
+    switch (resultaat) {
+    case logica::SchotResultaat::Mis:
+        laatsteSchot["resultaat"] = "mis";
+        break;
+    case logica::SchotResultaat::Raak:
+        laatsteSchot["resultaat"] = "raak";
+        break;
+    case logica::SchotResultaat::Gezonken:
+        laatsteSchot["resultaat"] = "gezonken";
+        laatsteSchot["schip"] = QString::fromStdString(spel->getSpeler(doelSpeler).getBord().schipOp(vak)->getNaam());
+        break;
+    }
+}
+
 logica::Bord WebServer::leesVloot(const QJsonObject& gegevens) {
     const QJsonArray plaatsen = gegevens["schepen"].toArray();
     std::vector<logica::Schip> vloot = logica::Schip::standaardVloot();
@@ -204,12 +284,26 @@ logica::Bord WebServer::leesVloot(const QJsonObject& gegevens) {
     return bord;
 }
 
-QString WebServer::bordAlsTekst(const logica::Bord& bord) {
-    // Eén letter per vak, rij na rij: . = water, S = schip.
+QString WebServer::bordAlsTekst(const logica::Bord& bord, bool toonSchepen) {
+    // Eén letter per vak, rij na rij: . = water, S = schip, m = mis, r = raak, g = gezonken.
     QString tekst;
     for (int rij = 0; rij < logica::Coordinaat::GROOTTE; ++rij) {
         for (int kolom = 0; kolom < logica::Coordinaat::GROOTTE; ++kolom) {
-            tekst += bord.getVak(logica::Coordinaat(rij, kolom)) == logica::Vak::Schip ? 'S' : '.';
+            const logica::Coordinaat c(rij, kolom);
+            switch (bord.getVak(c)) {
+            case logica::Vak::Water:
+                tekst += '.';
+                break;
+            case logica::Vak::Schip:
+                tekst += toonSchepen ? 'S' : '.';
+                break;
+            case logica::Vak::Mis:
+                tekst += 'm';
+                break;
+            case logica::Vak::Raak:
+                tekst += bord.schipOp(c)->isGezonken() ? 'g' : 'r';
+                break;
+            }
         }
     }
     return tekst;

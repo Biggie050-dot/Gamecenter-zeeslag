@@ -1,8 +1,9 @@
 #include "hoofdvenster.h"
 
 #include <QAction>
+#include <QClipboard>
 #include <QCoreApplication>
-#include <QDesktopServices>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -11,7 +12,6 @@
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include "bordwidget.h"
@@ -97,6 +97,9 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     connect(startKnop, &QPushButton::clicked, this, &HoofdVenster::startSpel);
 
     connect(&webServer, &netwerk::WebServer::gastVerbonden, this, &HoofdVenster::verwerkGast);
+    connect(&webServer, &netwerk::WebServer::gastWeg, this, [this](const QString& naam) {
+        statusBar()->showMessage(tr("%1 is weggevallen. Het spel gaat verder zodra hij de site opnieuw opent.").arg(naam));
+    });
     connect(&webServer, &netwerk::WebServer::vlootGewijzigd, this, &HoofdVenster::werkPlaatsingBij);
 
     resize(960, 600);
@@ -154,7 +157,8 @@ void HoofdVenster::nieuwSpel(Tegenstander soort) {
     connect(vijandBord, &BordWidget::vakGeklikt, spel, &Spel::verwerkKlik);
     connect(spel, &Spel::schotGelost, this, &HoofdVenster::verwerkSchot);
     connect(spel, &Spel::beurtGewisseld, this, &HoofdVenster::verwerkBeurt);
-    connect(spel, &Spel::spelGedaan, this, &HoofdVenster::toonWinnaar);
+    // Queued: toonWinnaar() wacht op je antwoord. Zo krijgt je vriend eerst nog het resultaat van zijn laatste schot.
+    connect(spel, &Spel::spelGedaan, this, &HoofdVenster::toonWinnaar, Qt::QueuedConnection);
     connect(spel, &Spel::melding, this, [this](int speler, const QString& tekst) {
         if (speler == 0) {  // meldingen voor je tegenstander horen niet in jouw venster
             statusBar()->showMessage(tekst, 4000);
@@ -307,6 +311,7 @@ void HoofdVenster::wisVloot() {
 void HoofdVenster::startSpel() {
     try {
         spel->start();
+        statusBar()->showMessage(tr("Jij begint. Klik op een vak van het rechterbord."));
     } catch (const std::logic_error& fout) {
         statusBar()->showMessage(QString::fromStdString(fout.what()), 3000);
     }
@@ -339,7 +344,8 @@ void HoofdVenster::verwerkBeurt(int beurt) {
     eigenBord->setActief(false);
     vijandBord->setActief(beurt == 0);
     vijandBord->setCursor(beurt == 0 ? Qt::CrossCursor : Qt::WaitCursor);
-    eigenTitel->setText(beurt == 0 ? tr("Jouw vloot") : tr("Jouw vloot (de computer denkt na...)"));
+    const QString naam = QString::fromStdString(spel->getSpeler(1).getNaam());
+    eigenTitel->setText(beurt == 0 ? tr("Jouw vloot") : tr("Jouw vloot (%1 is aan de beurt)").arg(naam));
 }
 
 void HoofdVenster::toonWinnaar(int winnaar) {
@@ -365,10 +371,21 @@ void HoofdVenster::nieuwSpelMetVriend() {
     if (webServer.isGastAanwezig()) {
         return;  // je vriend doet al mee en kan meteen opnieuw plaatsen
     }
-    const QString adres = QString("http://localhost:%1/").arg(webServer.getPoort());
-    QMessageBox::information(this, tr("Website"),
-                             tr("De website draait op %1\n\nCode om mee te doen: %2").arg(adres, webServer.getCode()));
-    QDesktopServices::openUrl(QUrl(adres));
+    toonLink();
+}
+
+void HoofdVenster::toonLink() {
+    const QString link = webServer.getLink();
+    QMessageBox venster(QMessageBox::Information, tr("Speel tegen een vriend"),
+                        tr("Stuur deze link naar je vriend:\n\n%1\n\nHij moet op hetzelfde netwerk (wifi) zitten. "
+                           "De code om mee te doen is %2.").arg(link, webServer.getCode()),
+                        QMessageBox::Close, this);
+    venster.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    const QPushButton* kopieer = venster.addButton(tr("Link kopiëren"), QMessageBox::AcceptRole);
+    venster.exec();
+    if (venster.clickedButton() == kopieer) {
+        QGuiApplication::clipboard()->setText(link);
+    }
 }
 
 void HoofdVenster::verwerkGast(const QString& naam) {
