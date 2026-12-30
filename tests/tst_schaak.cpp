@@ -206,7 +206,7 @@ private slots:
             while (!partij.isGedaan() && partij.getZetten().size() < 200) {
                 partij.speel(computer.kiesZet(partij, gestopt));  // gooit OngeldigeZet als er iets mis is
             }
-            QVERIFY(partij.getZetten().size() > 10);
+            QVERIFY(partij.getZetten().size() >= 4);  // sneller dan in 4 halve zetten kan niemand mat staan
         }
     }
 

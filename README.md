@@ -6,7 +6,7 @@ Een verzameling spellen in C++ en Qt. Je speelt tegen een bot of tegen een echte
 
 - **Zeeslag**: tegen een bot (makkelijk of moeilijk) of tegen een vriend via een website.
 
-- **Schaken**: tegen de computer (makkelijk of moeilijk) of met z'n tweeën op één pc. Via de website komt nog.
+- **Schaken**: tegen een bot (makkelijk of moeilijk), tegen een vriend via een website of met z'n tweeën op één pc.
 
 Je kiest een spel op het startscherm. Beide spellen zijn in 3D: sleep met de muis om de camera te draaien en scrol om te zoomen.
 
@@ -21,17 +21,17 @@ Tegen de computer kun je stoppen en later verderspelen: **Spel → Spel opslaan*
 
 Op een pc zonder OpenGL 3.3 krijg je automatisch een gewoon 2D-beeld.
 
-### Tegen een vriend
-
-1. Kies **Spel → Nieuw spel: tegen een vriend** en stuur de link naar je vriend. Vraagt Windows Firewall om toestemming, sta het dan toe.
-2. Je vriend opent de link in zijn browser, op pc of gsm, en vult zijn naam in. Hij hoeft niets te installeren.
-3. Plaats allebei je schepen en klik op **Start spel**.
-
-Jullie moeten op hetzelfde netwerk (wifi) zitten.
-
 ## Schaken spelen
 
-Kies in het menu **Spel** tegen wie je speelt. Tegen de computer speel jij met wit. Klik op een stuk en daarna op een groen gemarkeerd veld. Een stuk dat je kunt slaan, staat op een rood veld. Rokeren doe je met de koning. Met **R** draai je het bord om.
+Kies in het menu **Spel** tegen wie je speelt. Tegen de computer of een vriend speel jij met wit. Klik op een stuk en daarna op een groen gemarkeerd veld. Een stuk dat je kunt slaan, staat op een rood veld. Rokeren doe je met de koning. Met **R** draai je het bord om.
+
+## Tegen een vriend spelen
+
+1. Kies in Zeeslag of Schaken **Spel → Nieuw spel: tegen een vriend** en stuur de link naar je vriend. Vraagt Windows Firewall om toestemming, sta het dan toe.
+2. Je vriend opent de link in zijn browser, op pc of gsm, en vult zijn naam in. Hij hoeft niets te installeren.
+3. Bij Zeeslag plaatsen jullie allebei je schepen en klik jij op **Start spel**. Bij schaken begin je meteen.
+
+Jullie moeten op hetzelfde netwerk (wifi) zitten.
 
 ## Bouwen
 

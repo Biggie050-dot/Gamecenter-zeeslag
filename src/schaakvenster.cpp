@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 
+#include "linkvenster.h"
 #include "schaakbord3d.h"
 
 namespace schaken {
@@ -28,7 +29,8 @@ SchaakVenster::SchaakVenster(QWidget* parent)
     tegenstander(Tegenstander::MakkelijkeComputer),
     spelNummer(0),
     denkwerk(),
-    stopSein(std::make_shared<std::atomic<bool>>(false)) {
+    stopSein(std::make_shared<std::atomic<bool>>(false)),
+    server(new SchaakServer(this)) {
     setWindowTitle(tr("Schaken"));
 
     QFont lettertype = beurtTekst->font();
@@ -44,6 +46,15 @@ SchaakVenster::SchaakVenster(QWidget* parent)
     bouwMenu();
 
     connect(bord, &SchaakBord3D::veldGeklikt, this, &SchaakVenster::verwerkKlik);
+    connect(server, &SchaakServer::zetGekozen, this, &SchaakVenster::speel);
+    connect(server, &SchaakServer::gastVerbonden, this, [this](const QString& naam) {
+        werkTekstBij();
+        statusBar()->showMessage(tr("%1 doet mee via de website!").arg(naam), 4000);
+    });
+    connect(server, &SchaakServer::gastWeg, this, [this](const QString& naam) {
+        werkTekstBij();
+        statusBar()->showMessage(tr("%1 is weggevallen. Het spel gaat verder zodra hij de site opnieuw opent.").arg(naam));
+    });
     resize(900, 760);
     nieuwSpel(Tegenstander::MakkelijkeComputer);
 }
@@ -60,8 +71,10 @@ void SchaakVenster::bouwMenu() {
     connect(makkelijk, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::MakkelijkeComputer); });
     QAction* moeilijk = spelMenu->addAction(tr("Nieuw spel: m&oeilijk"));
     connect(moeilijk, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::MoeilijkeComputer); });
+    QAction* vriend = spelMenu->addAction(tr("Nieuw spel: tegen een &vriend"));
+    connect(vriend, &QAction::triggered, this, &SchaakVenster::nieuwSpelMetVriend);
     QAction* metTwee = spelMenu->addAction(tr("Nieuw spel: met &twee op deze pc"));
-    connect(metTwee, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::Mens); });
+    connect(metTwee, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::TweeOpDezePc); });
     spelMenu->addSeparator();
     QAction* draai = spelMenu->addAction(tr("Bord &draaien"));
     draai->setShortcut(Qt::Key_R);
@@ -76,10 +89,22 @@ void SchaakVenster::nieuwSpel(Tegenstander soort) {
     tegenstander = soort;
     ++spelNummer;
     partij = SchaakPartij();
+    server->setPartij(soort == Tegenstander::Vriend ? &partij : nullptr);
     gekozen.reset();
     bord->setStelling(partij.getStelling());
     werkTekstBij();
     statusBar()->showMessage(tr("Klik op een stuk en daarna op het veld waar het naartoe moet."));
+}
+
+void SchaakVenster::nieuwSpelMetVriend() {
+    if (!server->start()) {
+        QMessageBox::warning(this, tr("Website"), tr("De website kon niet gestart worden."));
+        return;
+    }
+    nieuwSpel(Tegenstander::Vriend);
+    if (!server->isGastAanwezig()) {
+        gamecenter::toonLink(this, *server);
+    }
 }
 
 void SchaakVenster::draaiBord() {
@@ -88,7 +113,7 @@ void SchaakVenster::draaiBord() {
 }
 
 void SchaakVenster::verwerkKlik(const Veld& veld) {
-    if (partij.isGedaan() || isComputerAanZet()) {
+    if (partij.isGedaan() || isAnderAanZet()) {
         return;
     }
     const Stelling& stelling = partij.getStelling();
@@ -111,7 +136,7 @@ void SchaakVenster::verwerkKlik(const Veld& veld) {
 }
 
 void SchaakVenster::speel(Zet zet) {
-    if (zet.promotie != Soort::Geen && !isComputerAanZet()) {
+    if (zet.promotie != Soort::Geen && !isAnderAanZet()) {
         zet.promotie = vraagPromotie();
         if (zet.promotie == Soort::Geen) {
             return;
@@ -131,13 +156,17 @@ void SchaakVenster::speel(Zet zet) {
     werkTekstBij();
     if (partij.isGedaan()) {
         QTimer::singleShot(500, this, &SchaakVenster::toonEinde);  // laat eerst de laatste zet zien
-    } else if (isComputerAanZet()) {
+    } else if (isTegenComputer() && isAnderAanZet()) {
         laatComputerSpelen();
     }
 }
 
-bool SchaakVenster::isComputerAanZet() const {
-    return tegenstander != Tegenstander::Mens && partij.getStelling().getBeurt() == Kleur::Zwart;
+bool SchaakVenster::isAnderAanZet() const {
+    return tegenstander != Tegenstander::TweeOpDezePc && partij.getStelling().getBeurt() == Kleur::Zwart;
+}
+
+bool SchaakVenster::isTegenComputer() const {
+    return tegenstander == Tegenstander::MakkelijkeComputer || tegenstander == Tegenstander::MoeilijkeComputer;
 }
 
 void SchaakVenster::laatComputerSpelen() {
@@ -174,10 +203,16 @@ void SchaakVenster::stopDenken() {
 }
 
 QString SchaakVenster::naamVan(Kleur kleur) const {
-    if (tegenstander == Tegenstander::Mens) {
+    if (tegenstander == Tegenstander::TweeOpDezePc) {
         return kleur == Kleur::Wit ? tr("Wit") : tr("Zwart");
     }
-    return kleur == Kleur::Wit ? tr("Jij") : tr("De computer");
+    if (kleur == Kleur::Wit) {
+        return tr("Jij");
+    }
+    if (isTegenComputer()) {
+        return tr("De computer");
+    }
+    return server->getGastNaam().isEmpty() ? tr("Je vriend") : server->getGastNaam();
 }
 
 Soort SchaakVenster::vraagPromotie() {
@@ -204,10 +239,14 @@ void SchaakVenster::werkTekstBij() {
     case Status::Bezig:
         if (partij.getStelling().staatSchaak()) {
             beurtTekst->setText(tr("%1 staat schaak!").arg(naamVan(beurt)));
-        } else if (tegenstander == Tegenstander::Mens) {
-            beurtTekst->setText(tr("%1 is aan zet").arg(naamVan(beurt)));
+        } else if (isTegenComputer() && isAnderAanZet()) {
+            beurtTekst->setText(tr("De computer denkt na..."));
+        } else if (tegenstander == Tegenstander::Vriend && isAnderAanZet() && !server->isGastAanwezig()) {
+            beurtTekst->setText(tr("Wacht tot je vriend meedoet"));
+        } else if (tegenstander != Tegenstander::TweeOpDezePc && beurt == Kleur::Wit) {
+            beurtTekst->setText(tr("Jij bent aan zet"));
         } else {
-            beurtTekst->setText(isComputerAanZet() ? tr("De computer denkt na...") : tr("Jij bent aan zet"));
+            beurtTekst->setText(tr("%1 is aan zet").arg(naamVan(beurt)));
         }
         break;
     case Status::Schaakmat:

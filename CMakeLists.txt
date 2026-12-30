@@ -13,6 +13,8 @@ qt_add_executable(Zeeslag
     # Gamecenter: gedeeld door alle spellen
     header/startvenster.h src/startvenster.cpp
     header/beeld3d.h src/beeld3d.cpp
+    header/gastserver.h src/gastserver.cpp
+    header/linkvenster.h src/linkvenster.cpp
     # Spellogica
     header/coordinaat.h src/coordinaat.cpp
     header/raster.h
@@ -36,11 +38,14 @@ qt_add_executable(Zeeslag
     header/schaakpartij.h src/schaakpartij.cpp
     header/schaakcomputer.h src/schaakcomputer.cpp
     header/schaakbord3d.h src/schaakbord3d.cpp
+    header/schaakserver.h src/schaakserver.cpp
     header/schaakvenster.h src/schaakvenster.cpp
-    # Website voor de tweede speler
+    # Website van Zeeslag voor de tweede speler
     header/webserver.h src/webserver.cpp
 )
-qt_add_resources(Zeeslag "web" PREFIX "/" FILES web/index.html)
+qt_add_resources(Zeeslag "web" PREFIX "/" FILES
+    web/index.html web/schaken.html web/gast.js web/gast.css
+)
 target_include_directories(Zeeslag PRIVATE header)
 target_include_directories(Zeeslag SYSTEM PRIVATE extern)  # nlohmann/json: één headerbestand, zit in dit project
 target_link_libraries(Zeeslag PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::OpenGL)
@@ -63,6 +68,7 @@ set(LOGICA
 qt_add_executable(tst_logica tests/tst_logica.cpp ${LOGICA})
 qt_add_executable(tst_spel tests/tst_spel.cpp ${LOGICA}
     header/spel.h src/spel.cpp
+    header/gastserver.h src/gastserver.cpp
     header/webserver.h src/webserver.cpp
 )
 qt_add_executable(tst_opslag tests/tst_opslag.cpp ${LOGICA}
@@ -72,6 +78,8 @@ qt_add_executable(tst_opslag tests/tst_opslag.cpp ${LOGICA}
 set(ZEESLAG_VENSTER ${LOGICA}
     header/spel.h src/spel.cpp
     header/spelopslag.h src/spelopslag.cpp
+    header/gastserver.h src/gastserver.cpp
+    header/linkvenster.h src/linkvenster.cpp
     header/webserver.h src/webserver.cpp
     header/beeld3d.h src/beeld3d.cpp
     header/bordwidget.h src/bordwidget.cpp
@@ -82,6 +90,7 @@ qt_add_executable(tst_venster tests/tst_venster.cpp ${ZEESLAG_VENSTER})
 qt_add_executable(tst_schaakvenster tests/tst_schaakvenster.cpp ${ZEESLAG_VENSTER}
     src/stelling.cpp src/schaakpartij.cpp src/schaakcomputer.cpp
     header/schaakbord3d.h src/schaakbord3d.cpp
+    header/schaakserver.h src/schaakserver.cpp
     header/schaakvenster.h src/schaakvenster.cpp
     header/startvenster.h src/startvenster.cpp
 )

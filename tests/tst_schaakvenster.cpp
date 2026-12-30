@@ -3,14 +3,18 @@
 // of een stuk getekend staat, en kijken of het juiste gebeurt.
 
 #include <QAction>
+#include <QJsonArray>
+#include <QMessageBox>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPointer>
 #include <QPushButton>
 #include <QtTest>
 
+#include "browser.h"
 #include "hoofdvenster.h"
 #include "schaakbord3d.h"
+#include "schaakserver.h"
 #include "schaakvenster.h"
 #include "startvenster.h"
 
@@ -42,6 +46,21 @@ private:
     }
 
     static std::size_t aantalZetten(const SchaakVenster& venster) { return venster.getPartij().getZetten().size(); }
+
+    /// Start een spel tegen een vriend en sluit het venster met de link.
+    static SchaakServer& startMetVriend(SchaakVenster& venster) {
+        QTimer::singleShot(50, &venster, [] {
+            if (auto* link = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                link->reject();
+            }
+        });
+        menu(venster, "Nieuw spel: tegen een vriend");
+        return *venster.findChild<SchaakServer*>();
+    }
+
+    static QByteArray speel(const Browser& browser, const char* van, const char* naar, const char* promotie = "") {
+        return browser.vraag("POST", "/api/zet", {{"van", van}, {"naar", naar}, {"promotie", promotie}});
+    }
 
 private slots:
     void elkVeldIsAanklikbaar_data() {
@@ -157,6 +176,72 @@ private slots:
         klik(bord, "e7");
         klik(bord, "e5");
         QCOMPARE(aantalZetten(venster), std::size_t(2));
+    }
+
+    void vriendSpeeltMeeViaDeWebsite() {
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        Browser lotte(startMetVriend(venster));
+        QVERIFY(lotte.doeMee());
+        QCOMPARE(lotte.toestand()["fase"].toString(), QString("spelen"));
+        QVERIFY(!lotte.toestand()["jouwBeurt"].toBool());
+        QVERIFY(speel(lotte, "e7", "e5").startsWith("HTTP/1.1 409"));  // wit begint
+
+        klik(bord, "e2");
+        klik(bord, "e4");
+        klik(bord, "e7");  // jij mag zijn stukken niet verplaatsen
+        klik(bord, "e5");
+        QCOMPARE(aantalZetten(venster), std::size_t(1));
+        const QJsonObject toestand = lotte.toestand();
+        QVERIFY(toestand["jouwBeurt"].toBool());
+        QCOMPARE(toestand["zetten"].toArray().size(), 20);
+        QCOMPARE(toestand["stukken"].toString(),
+                 QString("rnbqkbnrpppppppp....................P...........PPPP.PPPRNBQKBNR"));
+
+        QVERIFY(speel(lotte, "e7", "e4").startsWith("HTTP/1.1 400"));  // die zet bestaat niet
+        QVERIFY(speel(lotte, "d2", "d4").startsWith("HTTP/1.1 400"));  // en dat stuk is niet van hem
+        QVERIFY(speel(lotte, "z9", "e5").startsWith("HTTP/1.1 400"));
+        QCOMPARE(aantalZetten(venster), std::size_t(1));
+        QVERIFY(speel(lotte, "e7", "e5").startsWith("HTTP/1.1 200"));
+        QCOMPARE(venster.getPartij().getStelling().getStuk(Veld::vanTekst("e5")).kleur, Kleur::Zwart);
+    }
+
+    void vriendKiestZijnPromotie() {
+        SchaakPartij partij(Stelling::vanFen("k7/8/8/8/8/8/p7/7K b - - 0 1"));
+        SchaakServer server;
+        QVERIFY(server.start());
+        server.setPartij(&partij);
+        connect(&server, &SchaakServer::zetGekozen, this, [&partij](const Zet& zet) { partij.speel(zet); });
+        Browser lotte(server);
+        QVERIFY(lotte.doeMee());
+        QVERIFY(speel(lotte, "a2", "a1").startsWith("HTTP/1.1 400"));  // hij moet kiezen
+        QVERIFY(speel(lotte, "a2", "a1", "koning").startsWith("HTTP/1.1 400"));
+        QVERIFY(speel(lotte, "a2", "a1", "dame").startsWith("HTTP/1.1 200"));
+        QCOMPARE(partij.getStelling().getStuk(Veld::vanTekst("a1")).soort, Soort::Dame);
+    }
+
+    void vriendZietDeUitslag() {
+        SchaakPartij partij;
+        SchaakServer server;
+        QVERIFY(server.start());
+        server.setPartij(&partij);
+        Browser lotte(server);
+        QVERIFY(lotte.doeMee());
+        for (const char* zet : {"f2f3", "e7e5", "g2g4", "d8h4"}) {
+            partij.speel({Veld::vanTekst(std::string(zet, 2)), Veld::vanTekst(std::string(zet + 2, 2))});
+        }
+        QCOMPARE(lotte.toestand()["fase"].toString(), QString("gedaan"));
+        QCOMPARE(lotte.toestand()["uitslag"].toString(), QString("gewonnen"));
+        server.setPartij(nullptr);
+        QCOMPARE(lotte.toestand()["fase"].toString(), QString("wachten"));
+    }
+
+    void vriendZietGeenSpelTegenDeComputer() {
+        SchaakVenster venster;
+        Browser lotte(startMetVriend(venster));
+        QVERIFY(lotte.doeMee());
+        menu(venster, "Nieuw spel: makkelijk");
+        QCOMPARE(lotte.toestand()["fase"].toString(), QString("wachten"));
     }
 
     void startschermOpentElkSpel_data() {

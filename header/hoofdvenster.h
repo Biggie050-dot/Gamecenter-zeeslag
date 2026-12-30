@@ -71,7 +71,6 @@ private:
     void wisVoorbeeld();
     void werkPlaatsingBij();
     void werkVijandTitelBij();
-    void toonLink();
     bool isAanHetPlaatsen() const;
     logica::Bord& mijnBord();
 

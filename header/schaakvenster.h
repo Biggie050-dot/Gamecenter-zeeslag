@@ -8,6 +8,7 @@
 
 #include "schaakcomputer.h"
 #include "schaakpartij.h"
+#include "schaakserver.h"
 
 class QLabel;
 
@@ -15,10 +16,10 @@ namespace schaken {
 
 class SchaakBord3D;
 
-/// Tegen wie je speelt. Tegen de computer speel jij altijd met wit.
-enum class Tegenstander { MakkelijkeComputer, MoeilijkeComputer, Mens };
+/// Tegen wie je speelt. Je speelt zelf met wit, behalve met twee op deze pc: dan speel je allebei met dezelfde muis.
+enum class Tegenstander { MakkelijkeComputer, MoeilijkeComputer, Vriend, TweeOpDezePc };
 
-/// Venster van het schaakspel: je speelt tegen de computer of met twee op dezelfde pc.
+/// Venster van het schaakspel: je speelt tegen de computer, tegen een vriend via de website of met twee op dezelfde pc.
 class SchaakVenster : public QMainWindow {
     Q_OBJECT
 
@@ -37,13 +38,16 @@ protected:
 
 private slots:
     void nieuwSpel(schaken::Tegenstander soort);
+    void nieuwSpelMetVriend();
     void draaiBord();
     void verwerkKlik(const schaken::Veld& veld);
     void toonEinde();
 
 private:
     void bouwMenu();
-    bool isComputerAanZet() const;
+    /// Komt de volgende zet van de computer of van de website, en dus niet van een klik op het bord?
+    bool isAnderAanZet() const;
+    bool isTegenComputer() const;
     void laatComputerSpelen();
     void startDenken();
     void stopDenken();
@@ -66,6 +70,7 @@ private:
     // Dit stopsein wordt door twee threads gebruikt: het venster zet het aan, het denkwerk leest het. Je weet niet wie het laatst
     // klaar is, dus zijn ze samen eigenaar met std::shared_ptr. Pas als allebei klaar zijn, wordt het opgeruimd.
     std::shared_ptr<std::atomic<bool>> stopSein;
+    SchaakServer* server;
 };
 
 }  // namespace schaken

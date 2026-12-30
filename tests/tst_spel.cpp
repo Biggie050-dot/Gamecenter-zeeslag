@@ -3,13 +3,11 @@
 // je vriend wel en niet mag. poortBezet() is geschreven voor issue #1 en bewaakt dat die bug niet terugkomt.
 
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QTcpServer>
-#include <QTcpSocket>
 #include <QtTest>
 #include <random>
 
+#include "browser.h"
 #include "mensspeler.h"
 #include "spel.h"
 #include "webserver.h"
@@ -41,32 +39,6 @@ private:
             }
         }
         throw std::logic_error("Geen geschikt vak gevonden");
-    }
-
-    /// Stuurt een verzoek naar de webserver zoals een browser dat doet, en geeft het volledige antwoord terug.
-    static QByteArray vraag(const WebServer& server, const QByteArray& methode, const QByteArray& pad,
-                            const QJsonObject& gegevens = {}, const QByteArray& token = {}) {
-        const QByteArray inhoud = QJsonDocument(gegevens).toJson();
-        QTcpSocket socket;
-        QByteArray antwoord;
-        connect(&socket, &QTcpSocket::readyRead, &socket, [&] { antwoord += socket.readAll(); });
-        socket.connectToHost(QHostAddress::LocalHost, server.getPoort());
-        socket.write(methode + " " + pad + " HTTP/1.1\r\nX-Token: " + token +
-                     "\r\nContent-Length: " + QByteArray::number(inhoud.size()) + "\r\n\r\n" + inhoud);
-        QSignalSpy klaar(&socket, &QTcpSocket::disconnected);
-        klaar.wait(3000);
-        return antwoord;
-    }
-
-    static QJsonObject leesJson(const QByteArray& antwoord) {
-        return QJsonDocument::fromJson(antwoord.mid(antwoord.indexOf("\r\n\r\n") + 4)).object();
-    }
-
-    /// Laat Lotte meedoen. Geeft haar token terug, of een lege tekst als ze geweigerd wordt.
-    static QByteArray doeMee(const WebServer& server) {
-        return leesJson(vraag(server, "POST", "/api/meedoen", {{"naam", "Lotte"}, {"code", server.getCode()}}))["token"]
-            .toString()
-            .toLatin1();
     }
 
 private slots:
@@ -119,17 +91,18 @@ private slots:
         WebServer server;
         QVERIFY(server.start(anderProgramma.serverPort()));
         QVERIFY(server.getPoort() != anderProgramma.serverPort());
-        QVERIFY(vraag(server, "GET", "/").startsWith("HTTP/1.1 "));
+        QVERIFY(Browser(server).vraag("GET", "/").startsWith("HTTP/1.1 "));
     }
 
     void alleenMetDeJuisteCode() {
         WebServer server;
         QVERIFY(server.start());
-        QVERIFY(vraag(server, "POST", "/api/meedoen", {{"naam", "Lotte"}, {"code", "FOUT"}}).startsWith("HTTP/1.1 403"));
-        QVERIFY(vraag(server, "GET", "/api/toestand").startsWith("HTTP/1.1 401"));
-        QCOMPARE(doeMee(server).size(), 32);
+        Browser lotte(server);
+        QVERIFY(lotte.vraag("POST", "/api/meedoen", {{"naam", "Lotte"}, {"code", "FOUT"}}).startsWith("HTTP/1.1 403"));
+        QVERIFY(lotte.vraag("GET", "/api/toestand").startsWith("HTTP/1.1 401"));
+        QVERIFY(lotte.doeMee());
         QCOMPARE(server.getGastNaam(), QString("Lotte"));
-        QVERIFY(doeMee(server).isEmpty());  // er is maar plaats voor één gast
+        QVERIFY(!Browser(server).doeMee("Bas"));  // er is maar plaats voor één gast
     }
 
     void ongeldigeVlootWordtGeweigerd() {
@@ -137,14 +110,15 @@ private slots:
         WebServer server;
         QVERIFY(server.start());
         server.setSpel(&spel);
-        const QByteArray token = doeMee(server);
+        Browser lotte(server);
+        QVERIFY(lotte.doeMee());
         QJsonArray schepen;
         for (int i = 0; i < 5; ++i) {  // vijf keer op dezelfde plaats
             schepen.append(QJsonObject{{"rij", 0}, {"kolom", 0}, {"verticaal", false}});
         }
-        QVERIFY(vraag(server, "POST", "/api/vloot", {{"schepen", schepen}}, token).startsWith("HTTP/1.1 400"));
+        QVERIFY(lotte.vraag("POST", "/api/vloot", {{"schepen", schepen}}).startsWith("HTTP/1.1 400"));
         QVERIFY(spel.getSpeler(1).getBord().getSchepen().empty());
-        QVERIFY(vraag(server, "POST", "/api/willekeurig", {}, token).startsWith("HTTP/1.1 200"));
+        QVERIFY(lotte.vraag("POST", "/api/willekeurig").startsWith("HTTP/1.1 200"));
         QVERIFY(spel.getSpeler(1).getBord().vlootCompleet());
     }
 
@@ -153,9 +127,10 @@ private slots:
         WebServer server;
         QVERIFY(server.start());
         server.setSpel(&spel);
-        const QByteArray token = doeMee(server);
+        Browser lotte(server);
+        QVERIFY(lotte.doeMee());
         spel.start();
-        const QJsonObject toestand = leesJson(vraag(server, "GET", "/api/toestand", {}, token));
+        const QJsonObject toestand = lotte.toestand();
         QCOMPARE(toestand["vijandBord"].toString(), QString(100, '.'));
         QCOMPARE(toestand["eigenBord"].toString().count('S'), 17);  // zijn eigen vloot ziet hij wel
     }

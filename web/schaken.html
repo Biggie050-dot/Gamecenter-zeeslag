@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schaken</title>
+<link rel="stylesheet" href="/gast.css">
+<style>
+  /* Het bord: 1 kolom cijfers + 8 velden, met een rij letters eronder. */
+  #bord {
+    display: grid;
+    grid-template-columns: 24px repeat(8, 1fr);
+    width: min(560px, 94vw);
+    margin: 16px auto 0;
+    touch-action: manipulation;
+  }
+  #bord span { display: grid; place-items: center; font-size: 14px; color: #c3d8ea; min-height: 24px; }
+  .veld {
+    position: relative;
+    aspect-ratio: 1;
+    padding: 0;
+    border: 0;
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+    font-size: min(46px, 8.6vw);
+    line-height: 1;
+    background: #e2cdac;
+  }
+  .veld.donker { background: #a9805c; }
+  .veld.wit { color: #ffffff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
+  .veld.zwart { color: #17120f; }
+  .veld.laatste { background: #dcc268; }
+  .veld.schaak { background: #d9534a; }
+  .veld.gekozen { background: #6fb765; }
+  .veld.slaan { box-shadow: inset 0 0 0 4px #d63c30; }
+  .veld.doel:not(.slaan)::after {
+    content: "";
+    position: absolute;
+    inset: 35%;
+    border-radius: 50%;
+    background: #2f8a3b;
+  }
+  .veld.vanJou, .veld.doel { cursor: pointer; }
+  .veld:focus-visible { outline-offset: -3px; outline-color: #14304a; }
+</style>
+</head>
+<body>
+  <main>
+    <h1>Schaken</h1>
+
+    <section id="meedoen">
+      <p>Vul je naam en de code van je vriend in.</p>
+      <form id="formulier">
+        <label>Naam <input id="naam" maxlength="20" autocomplete="nickname" required></label>
+        <label>Code <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" required></label>
+        <button class="knop" id="doemee">Meedoen</button>
+      </form>
+    </section>
+
+    <section id="spel" hidden>
+      <p id="uitleg" aria-live="polite"></p>
+      <p id="laatste" aria-live="polite"></p>
+      <div id="promotie" class="knoppen" hidden>
+        <button class="knop" data-stuk="dame">Dame</button>
+        <button class="knop" data-stuk="toren">Toren</button>
+        <button class="knop" data-stuk="loper">Loper</button>
+        <button class="knop" data-stuk="paard">Paard</button>
+        <button class="knop rustig" data-stuk="">Toch niet</button>
+      </div>
+      <div id="bord" hidden></div>
+    </section>
+
+    <p id="fout" role="alert"></p>
+  </main>
+
+<script src="/gast.js"></script>
+<script>
+  // \uFE0E zorgt dat een gsm het teken als tekst toont en niet als gekleurde emoji.
+  const TEKENS = { p: "♟\uFE0E", n: "♞\uFE0E", b: "♝\uFE0E", r: "♜\uFE0E", q: "♛\uFE0E", k: "♚\uFE0E" };
+  const NAMEN = { p: "pion", n: "paard", b: "loper", r: "toren", q: "dame", k: "koning" };
+  let gekozen = null;    // veld van het stuk dat je aanklikte, bv. "e7"
+  let promotie = null;   // zet van een pion die de overkant bereikt en nog een nieuw stuk moet krijgen
+
+  // De letter van het stuk op een veld. Het spel stuurt de velden van a8 tot h1. Hoofdletters zijn wit.
+  function stukOp(veld) {
+    const kolom = veld.charCodeAt(0) - 97;
+    const rij = Number(veld[1]) - 1;
+    return toestand.stukken[(7 - rij) * 8 + kolom];
+  }
+
+  const zettenVan = veld => toestand.zetten.filter(zet => zet.van === veld);
+
+  function kies(veld) {
+    if (!toestand.jouwBeurt) {
+      return;
+    }
+    promotie = null;
+    const zet = gekozen && zettenVan(gekozen).find(z => z.naar === veld);
+    if (zet && zet.promotie) {
+      promotie = zet;
+    } else if (zet) {
+      speel(zet, "");
+      return;
+    } else {
+      const stuk = stukOp(veld);
+      const vanJou = stuk !== "." && stuk === stuk.toLowerCase();  // jij speelt met zwart
+      gekozen = vanJou && veld !== gekozen ? veld : null;
+    }
+    teken();
+  }
+
+  function speel(zet, stuk) {
+    gekozen = null;
+    promotie = null;
+    werkBij("/api/zet", { van: zet.van, naar: zet.naar, promotie: stuk });
+  }
+
+  // ---- Tekenen ----
+
+  function maakBord() {
+    // Zwart staat onderaan, dus we beginnen linksboven met h1.
+    for (let rij = 1; rij <= 8; ++rij) {
+      el("bord").append(Object.assign(document.createElement("span"), { textContent: rij }));
+      for (const letter of "hgfedcba") {
+        const veld = document.createElement("button");
+        veld.dataset.naam = letter + rij;
+        veld.dataset.donker = (letter.charCodeAt(0) + rij) % 2 === 0 ? "ja" : "";
+        el("bord").append(veld);
+      }
+    }
+    el("bord").append(document.createElement("span"));
+    for (const letter of "hgfedcba") {
+      el("bord").append(Object.assign(document.createElement("span"), { textContent: letter }));
+    }
+  }
+
+  function uitleg() {
+    if (toestand.fase === "wachten") {
+      return `Hallo ${toestand.naam}, je doet mee! Wacht tot je vriend een spel begint.`;
+    }
+    if (toestand.fase === "gedaan") {
+      return {
+        gewonnen: "Schaakmat, gewonnen!",
+        verloren: "Schaakmat, je hebt verloren.",
+        gelijk: "Gelijkspel."
+      }[toestand.uitslag] + " Wacht hier als je nog een spel wilt spelen.";
+    }
+    if (promotie) {
+      return "Je pion is aan de overkant. Wat moet hij worden?";
+    }
+    if (toestand.jouwBeurt) {
+      return (toestand.schaak ? "Je staat schaak! " : "") + "Jij bent aan zet, met zwart.";
+    }
+    return (toestand.schaak ? "Schaak! " : "") + "Je vriend is aan zet...";
+  }
+
+  function teken() {
+    const wachten = toestand.fase === "wachten";
+    if (!toestand.jouwBeurt) {
+      gekozen = null;
+      promotie = null;
+    }
+    el("uitleg").textContent = uitleg();
+    el("promotie").hidden = !promotie;
+    el("bord").hidden = wachten;
+    const laatste = toestand.laatsteZet;
+    el("laatste").textContent = laatste ? `Laatste zet: ${laatste.van} - ${laatste.naar}` : "";
+    if (wachten) {
+      return;
+    }
+
+    const doelen = gekozen ? zettenVan(gekozen).map(zet => zet.naar) : [];
+    const koningInSchaak = toestand.schaak ? (toestand.witAanZet ? "K" : "k") : "";
+    for (const veld of el("bord").querySelectorAll("button")) {
+      const naam = veld.dataset.naam;
+      const stuk = stukOp(naam);
+      const leeg = stuk === ".";
+      const soort = stuk.toLowerCase();
+      const isDoel = doelen.includes(naam);
+      const klassen = {
+        veld: true,
+        donker: veld.dataset.donker,
+        wit: !leeg && stuk !== soort,
+        zwart: !leeg && stuk === soort,
+        laatste: laatste && (laatste.van === naam || laatste.naar === naam),
+        schaak: stuk === koningInSchaak,
+        gekozen: naam === gekozen,
+        doel: isDoel,
+        slaan: isDoel && !leeg,
+        vanJou: toestand.jouwBeurt && !leeg && stuk === soort
+      };
+      veld.className = Object.keys(klassen).filter(klasse => klassen[klasse]).join(" ");
+      veld.textContent = TEKENS[soort] || "";
+      veld.setAttribute("aria-label", naam + (leeg ? "" : ` ${NAMEN[soort]} ${klassen.wit ? "wit" : "zwart"}`) +
+        (isDoel ? ", hier mag je naartoe" : ""));
+    }
+  }
+
+  el("bord").addEventListener("click", gebeurtenis => {
+    const veld = gebeurtenis.target.closest("button");
+    if (veld) {
+      kies(veld.dataset.naam);
+    }
+  });
+  el("promotie").addEventListener("click", gebeurtenis => {
+    const stuk = gebeurtenis.target.dataset.stuk;
+    if (stuk) {
+      speel(promotie, stuk);
+    } else if (stuk === "") {
+      gekozen = null;
+      promotie = null;
+      teken();
+    }
+  });
+
+  maakBord();
+  startPagina({ teken });
+</script>
+</body>
+</html>

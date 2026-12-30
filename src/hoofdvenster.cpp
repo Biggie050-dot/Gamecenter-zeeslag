@@ -1,10 +1,8 @@
 #include "hoofdvenster.h"
 
 #include <QAction>
-#include <QClipboard>
 #include <QCloseEvent>
 #include <QCoreApplication>
-#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -20,6 +18,7 @@
 #include "bordwidget.h"
 #include "computerspeler.h"
 #include "fouten.h"
+#include "linkvenster.h"
 #include "mensspeler.h"
 #include "slimmecomputer.h"
 #include "zee3d.h"
@@ -462,21 +461,7 @@ void HoofdVenster::nieuwSpelMetVriend() {
     if (webServer.isGastAanwezig()) {
         return;  // je vriend doet al mee en kan meteen opnieuw plaatsen
     }
-    toonLink();
-}
-
-void HoofdVenster::toonLink() {
-    const QString link = webServer.getLink();
-    QMessageBox venster(QMessageBox::Information, tr("Speel tegen een vriend"),
-                        tr("Stuur deze link naar je vriend:\n\n%1\n\nHij moet op hetzelfde netwerk (wifi) zitten. "
-                           "De code om mee te doen is %2.").arg(link, webServer.getCode()),
-                        QMessageBox::Close, this);
-    venster.setTextInteractionFlags(Qt::TextSelectableByMouse);
-    const QPushButton* kopieer = venster.addButton(tr("Link kopiëren"), QMessageBox::AcceptRole);
-    venster.exec();
-    if (venster.clickedButton() == kopieer) {
-        QGuiApplication::clipboard()->setText(link);
-    }
+    gamecenter::toonLink(this, webServer);
 }
 
 void HoofdVenster::verwerkGast(const QString& naam) {
