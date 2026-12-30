@@ -8,7 +8,8 @@
 #include <string>
 
 // Vereiste 36: 36. everything in one or more self-made useful namespace(s)
-// Alle code staat in namespace zeeslag, opgesplitst in logica (spelregels, zonder Qt), spelers en gui.
+// Elk spel heeft zijn eigen namespace: zeeslag en schaken. Wat ze delen, staat in namespace gamecenter. Zeeslag is nog eens
+// opgesplitst in logica (spelregels, zonder Qt), spelers, gui, netwerk en opslag.
 // Zo botst bv. onze klasse Spel of Vak nooit met namen uit Qt of de standaardbibliotheek, en zie je meteen
 // tot welke laag een klasse behoort.
 namespace zeeslag::logica {

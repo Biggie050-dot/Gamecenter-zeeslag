@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -151,9 +152,8 @@ void HoofdVenster::bouwMenu() {
     laadActie->setShortcut(QKeySequence::Open);
     connect(laadActie, &QAction::triggered, this, &HoofdVenster::laadSpel);
     spelMenu->addSeparator();
-    QAction* afsluiten = spelMenu->addAction(tr("&Afsluiten"));
-    afsluiten->setShortcut(QKeySequence::Quit);
-    connect(afsluiten, &QAction::triggered, this, &QWidget::close);
+    QAction* terug = spelMenu->addAction(tr("&Terug naar het Gamecenter"));
+    connect(terug, &QAction::triggered, this, &QWidget::close);
 }
 
 void HoofdVenster::nieuwSpel(Tegenstander soort) {
@@ -486,6 +486,11 @@ void HoofdVenster::verwerkGast(const QString& naam) {
     }
     statusBar()->showMessage(tr("%1 doet mee via de website!").arg(naam), 4000);
     QTimer::singleShot(4000, this, &HoofdVenster::werkPlaatsingBij);  // toon daarna weer wat jij moet doen
+}
+
+void HoofdVenster::closeEvent(QCloseEvent* event) {
+    emit gesloten();
+    event->accept();
 }
 
 void HoofdVenster::keyPressEvent(QKeyEvent* event) {

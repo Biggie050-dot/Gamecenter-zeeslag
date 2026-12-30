@@ -1,15 +1,12 @@
 #include "zee3d.h"
 
-#include <QApplication>
-#include <QMouseEvent>
 #include <QPainter>
-#include <QSurfaceFormat>
-#include <QWheelEvent>
-#include <algorithm>
 #include <cmath>
 
 namespace zeeslag::gui {
 
+using gamecenter::voegVlakToe;
+using gamecenter::Vorm;
 using logica::Coordinaat;
 
 namespace {
@@ -17,7 +14,6 @@ namespace {
 constexpr float HALF_BORD = Coordinaat::GROOTTE / 2.0F;  // één vak is 1 breed in de 3D-wereld
 constexpr float MIDDEN_EIGEN = -5.9F;                    // jouw bord ligt links, dat van de vijand rechts
 constexpr float MIDDEN_VIJAND = 5.9F;
-constexpr float PI = 3.14159265F;
 
 // De shaders zijn kleine programma's (in GLSL) die op de videokaart lopen.
 const char* const WATER_VERTEX = R"(#version 330 core
@@ -71,69 +67,17 @@ void main() {
 }
 )";
 
-const char* const MODEL_VERTEX = R"(#version 330 core
-layout(location = 0) in vec3 punt;
-layout(location = 1) in vec3 richting;
-uniform mat4 camera;
-uniform mat4 model;
-uniform mat3 normaalMatrix;
-out vec3 plaats;
-out vec3 normaal;
-void main() {
-    plaats = vec3(model * vec4(punt, 1.0));
-    normaal = normaalMatrix * richting;
-    gl_Position = camera * vec4(plaats, 1.0);
-}
-)";
-
-const char* const MODEL_FRAGMENT = R"(#version 330 core
-in vec3 plaats;
-in vec3 normaal;
-uniform vec3 oog;
-uniform vec3 zon;
-uniform vec3 verf;
-uniform float gloed;
-out vec4 kleur;
-void main() {
-    vec3 n = normalize(normaal);
-    if (dot(n, oog - plaats) < 0.0) {
-        n = -n;  // beide kanten van een vlak krijgen licht
-    }
-    float licht = 0.40 + 0.75 * max(dot(n, zon), 0.0);
-    kleur = vec4(verf * mix(licht, 1.0, gloed), 1.0);
-}
-)";
-
-constexpr QVector3D ZON(0.478F, 0.796F, 0.372F);  // richting naar de zon, lengte 1
 constexpr QColor LUCHT(190, 215, 235);
-
-QVector3D alsVector(const QColor& kleur) {
-    return {kleur.redF(), kleur.greenF(), kleur.blueF()};
-}
 
 /// Hoogte van het water op een plaats. Zelfde formule als in de vertex shader, zodat de schepen mee deinen.
 float golfHoogte(float x, float z, float tijd) {
     return 0.07F * std::sin(1.1F * x + 1.3F * tijd) + 0.05F * std::sin(1.7F * z - 0.6F * x + 1.1F * tijd);
 }
 
-/// Voegt een driehoek toe: per hoekpunt de plaats en de richting waarin het vlak kijkt.
-void voegDriehoekToe(std::vector<float>& uit, const QVector3D& a, const QVector3D& b, const QVector3D& c) {
-    const QVector3D normaal = QVector3D::normal(b - a, c - a);
-    for (const QVector3D& punt : {a, b, c}) {
-        uit.insert(uit.end(), {punt.x(), punt.y(), punt.z(), normaal.x(), normaal.y(), normaal.z()});
-    }
-}
-
-void voegVlakToe(std::vector<float>& uit, const QVector3D& a, const QVector3D& b, const QVector3D& c,
-                 const QVector3D& d) {
-    voegDriehoekToe(uit, a, b, c);
-    voegDriehoekToe(uit, a, c, d);
-}
-
-std::vector<float> waterVorm() {
+Vorm waterVorm() {
     constexpr int VAKJES = 240;
     constexpr float KANT = 120.0F;
-    std::vector<float> uit;
+    Vorm uit;
     uit.reserve(static_cast<std::size_t>(VAKJES) * VAKJES * 36);
     const auto punt = [](int i, int j) {
         return QVector3D((static_cast<float>(i) / VAKJES - 0.5F) * KANT, 0.0F,
@@ -148,10 +92,10 @@ std::vector<float> waterVorm() {
 }
 
 /// Romp van een schip: 1 lang (langs z), 1 breed en 1 hoog, met een spitse boeg en een smallere onderkant.
-std::vector<float> rompVorm() {
+Vorm rompVorm() {
     const std::vector<std::pair<float, float>> doorsneden = {
         {-0.50F, 0.36F}, {-0.38F, 0.48F}, {0.10F, 0.50F}, {0.32F, 0.34F}, {0.50F, 0.0F}};  // z en halve breedte
-    std::vector<float> uit;
+    Vorm uit;
     for (std::size_t i = 0; i + 1 < doorsneden.size(); ++i) {
         const auto [z1, b1] = doorsneden[i];
         const auto [z2, b2] = doorsneden[i + 1];
@@ -164,35 +108,6 @@ std::vector<float> rompVorm() {
     const auto [z, b] = doorsneden.front();
     voegVlakToe(uit, {-b, 1, z}, {b, 1, z}, {b * 0.6F, 0, z}, {-b * 0.6F, 0, z});  // achterkant
     return uit;
-}
-
-/// Kubus van 1x1x1 die op het nulpunt staat.
-std::vector<float> blokVorm() {
-    constexpr float H = 0.5F;
-    std::vector<float> uit;
-    voegVlakToe(uit, {-H, 1, -H}, {H, 1, -H}, {H, 1, H}, {-H, 1, H});
-    for (float kant : {-H, H}) {
-        voegVlakToe(uit, {-H, 0, kant}, {H, 0, kant}, {H, 1, kant}, {-H, 1, kant});
-        voegVlakToe(uit, {kant, 0, -H}, {kant, 0, H}, {kant, 1, H}, {kant, 1, -H});
-    }
-    return uit;
-}
-
-std::vector<float> kegelVorm() {
-    constexpr int KANTEN = 16;
-    std::vector<float> uit;
-    for (int i = 0; i < KANTEN; ++i) {
-        const float hoek1 = 2 * PI * static_cast<float>(i) / KANTEN;
-        const float hoek2 = 2 * PI * static_cast<float>(i + 1) / KANTEN;
-        voegDriehoekToe(uit, {0, 1, 0}, {0.5F * std::cos(hoek1), 0, 0.5F * std::sin(hoek1)},
-                        {0.5F * std::cos(hoek2), 0, 0.5F * std::sin(hoek2)});
-    }
-    return uit;
-}
-
-bool bouwShader(QOpenGLShaderProgram& programma, const char* vertex, const char* fragment) {
-    return programma.addShaderFromSourceCode(QOpenGLShader::Vertex, vertex) &&
-           programma.addShaderFromSourceCode(QOpenGLShader::Fragment, fragment) && programma.link();
 }
 
 }  // namespace
@@ -223,83 +138,26 @@ std::vector<Voorwerp> zichtbareVoorwerpen(const logica::Bord& bord, bool toonSch
 }
 
 Zee3D::Zee3D(QWidget* parent)
-    : QWidget(parent),
+    : Beeld3D({11.7F, HALF_BORD, 58.0F}, LUCHT, parent),
     eigenBord(nullptr),
     vijandBord(nullptr),
     eigenActief(false),
     vijandActief(false),
     voorbeeld(),
     voorbeeldGeldig(false),
-    context(),
-    oppervlak(),
-    toestand(Toestand::NietGestart),
-    camera(),
-    cameraPlaats(),
-    draaiing(0.0F),
-    helling(58.0F),
-    zoom(1.0F),
-    muis(),
-    muisBegin(),
-    muisOpZee(false),
-    cameraDraait(false),
-    klok(),
-    beeldTimer() {
-    setMouseTracking(true);
-    setAttribute(Qt::WA_OpaquePaintEvent);
-    klok.start();
-    beeldTimer.setInterval(33);  // ongeveer 30 beelden per seconde
-    connect(&beeldTimer, &QTimer::timeout, this, qOverload<>(&QWidget::update));
-    werkCameraBij();
-}
+    waterShader(nullptr),
+    water(nullptr),
+    romp(nullptr),
+    blok(nullptr),
+    kegel(nullptr) {}
 
-Zee3D::~Zee3D() {
-    if (toestand == Toestand::NietGestart || !context.makeCurrent(&oppervlak)) {
-        return;
-    }
-    // OpenGL is nu actief: haal alles van de videokaart voor de context zelf verdwijnt.
-    doek.reset();
-    waterShader.reset();
-    modelShader.reset();
-    water.reset();
-    romp.reset();
-    blok.reset();
-    kegel.reset();
-    context.doneCurrent();
-}
-
-bool Zee3D::isBruikbaar() {
-    if (toestand == Toestand::NietGestart) {
-        toestand = startOpenGL() ? Toestand::Klaar : Toestand::Mislukt;
-    }
-    return toestand == Toestand::Klaar;
-}
-
-bool Zee3D::startOpenGL() {
-    QSurfaceFormat formaat;
-    formaat.setVersion(3, 3);
-    formaat.setProfile(QSurfaceFormat::CoreProfile);
-    context.setFormat(formaat);
-    if (!context.create() || context.format().version() < qMakePair(3, 3)) {
-        return false;
-    }
-    oppervlak.setFormat(context.format());
-    oppervlak.create();
-    if (!context.makeCurrent(&oppervlak)) {
-        return false;
-    }
-    initializeOpenGLFunctions();
-    waterShader = std::make_unique<QOpenGLShaderProgram>();
-    modelShader = std::make_unique<QOpenGLShaderProgram>();
-    const bool gelukt = bouwShader(*waterShader, WATER_VERTEX, WATER_FRAGMENT) &&
-                        bouwShader(*modelShader, MODEL_VERTEX, MODEL_FRAGMENT);
-    if (gelukt) {
-        water = maakModel(waterVorm());
-        romp = maakModel(rompVorm());
-        blok = maakModel(blokVorm());
-        kegel = maakModel(kegelVorm());
-    }
-    context.doneCurrent();
-    return gelukt;
+bool Zee3D::bouwWereld() {
+    waterShader = maakShader(WATER_VERTEX, WATER_FRAGMENT);
+    water = &maakModel(waterVorm());
+    romp = &maakModel(rompVorm());
+    blok = &maakModel(gamecenter::blokVorm());
+    kegel = &maakModel(gamecenter::kegelVorm());
+    return waterShader != nullptr;
 }
 
 void Zee3D::setBorden(const logica::Bord* eigen, const logica::Bord* vijand) {
@@ -322,62 +180,16 @@ void Zee3D::wisVoorbeeld() {
     voorbeeld.clear();
 }
 
-std::unique_ptr<Model> Zee3D::maakModel(const std::vector<float>& gegevens) {
-    constexpr int STAP = 6 * sizeof(float);  // per punt: plaats (3 getallen) en normaal (3 getallen)
-    auto model = std::make_unique<Model>();
-    model->aantal = static_cast<int>(gegevens.size() / 6);
-    model->opbouw.create();
-    model->opbouw.bind();
-    model->punten.create();
-    model->punten.bind();
-    model->punten.allocate(gegevens.data(), static_cast<int>(gegevens.size() * sizeof(float)));
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, STAP, nullptr);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, STAP, reinterpret_cast<const void*>(3 * sizeof(float)));
-    model->opbouw.release();
-    model->punten.release();
-    return model;
-}
-
-void Zee3D::werkCameraBij() {
-    constexpr float OPENING = 24.0F;  // een kleine hoek vervormt minder, dus de kolommen blijven goed leesbaar
-    const float verhouding = static_cast<float>(width()) / static_cast<float>(std::max(height(), 1));
-    const float hoek = draaiing * PI / 180;
-    const float hoogte = helling * PI / 180;
-    // Ga zo ver achteruit dat beide borden naast elkaar in het venster passen.
-    const float helft = std::tan(OPENING / 2 * PI / 180);
-    const float afstand = zoom * (std::max(11.7F / verhouding, (HALF_BORD + 1.3F) * std::sin(hoogte)) / helft +
-                                    HALF_BORD * std::cos(hoogte));
-
-    cameraPlaats =
-        afstand * QVector3D(std::sin(hoek) * std::cos(hoogte), std::sin(hoogte), std::cos(hoek) * std::cos(hoogte));
-    camera.setToIdentity();
-    camera.perspective(OPENING, verhouding, 0.5F, 200.0F);
-    camera.lookAt(cameraPlaats, QVector3D(0, 0, 0), QVector3D(0, 1, 0));
-}
-
-QPointF Zee3D::naarScherm(float x, float z) const {
-    const QVector3D punt = camera.map(QVector3D(x, 0, z));  // tussen -1 en 1
-    return {(punt.x() + 1) / 2 * static_cast<float>(width()), (1 - punt.y()) / 2 * static_cast<float>(height())};
-}
-
 QPointF Zee3D::plaatsOpScherm(bool opEigenBord, const Coordinaat& vak) const {
-    return naarScherm(static_cast<float>(vak.getKolom()) + 0.5F - HALF_BORD + (opEigenBord ? MIDDEN_EIGEN : MIDDEN_VIJAND),
-                      static_cast<float>(vak.getRij()) + 0.5F - HALF_BORD);
+    return naarScherm({static_cast<float>(vak.getKolom()) + 0.5F - HALF_BORD + (opEigenBord ? MIDDEN_EIGEN : MIDDEN_VIJAND),
+                       0.0F, static_cast<float>(vak.getRij()) + 0.5F - HALF_BORD});
 }
 
 bool Zee3D::vakOnder(const QPointF& punt, bool& opEigenBord, Coordinaat& vak) const {
-    // Trek een lijn van de camera door de muis en kijk waar die het wateroppervlak (y = 0) raakt.
-    const QMatrix4x4 terug = camera.inverted();
-    const float schermX = 2 * static_cast<float>(punt.x()) / static_cast<float>(width()) - 1;
-    const float schermY = 1 - 2 * static_cast<float>(punt.y()) / static_cast<float>(height());
-    const QVector3D dichtbij = terug.map(QVector3D(schermX, schermY, -1));
-    const QVector3D richting = terug.map(QVector3D(schermX, schermY, 1)) - dichtbij;
-    if (richting.y() >= 0) {
-        return false;  // de muis wijst naar de lucht
+    QVector3D raakpunt;
+    if (!straalDoor(punt).raaktGrond(raakpunt)) {
+        return false;
     }
-    const QVector3D raakpunt = dichtbij - dichtbij.y() / richting.y() * richting;
     for (bool eigen : {true, false}) {
         const int rij = static_cast<int>(std::floor(raakpunt.z() + HALF_BORD));
         const int kolom =
@@ -391,46 +203,18 @@ bool Zee3D::vakOnder(const QPointF& punt, bool& opEigenBord, Coordinaat& vak) co
     return false;
 }
 
-void Zee3D::paintEvent(QPaintEvent*) {
-    QPainter schilder(this);
-    if (!isBruikbaar() || !context.makeCurrent(&oppervlak)) {
-        schilder.fillRect(rect(), LUCHT);
-        return;
-    }
-    const QSize grootte = size() * devicePixelRatio();
-    if (doek == nullptr || doek->size() != grootte) {
-        QOpenGLFramebufferObjectFormat formaat;
-        formaat.setAttachment(QOpenGLFramebufferObject::Depth);
-        formaat.setSamples(4);  // gladde randen
-        doek = std::make_unique<QOpenGLFramebufferObject>(grootte, formaat);
-    }
-    doek->bind();
-    glViewport(0, 0, grootte.width(), grootte.height());
-    tekenBeeld();
-    doek->release();
-    const QImage beeld = doek->toImage();
-    context.doneCurrent();
-
-    schilder.drawImage(rect(), beeld);
+void Zee3D::tekenTekst(QPainter& schilder) {
     schilder.setPen(Qt::white);
-    const auto schrijf = [this, &schilder](const QString& tekst, float x, float z) {
-        schilder.drawText(QRectF(naarScherm(x, z) - QPointF(20, 20), QSizeF(40, 40)), Qt::AlignCenter, tekst);
-    };
     for (float middenX : {MIDDEN_EIGEN, MIDDEN_VIJAND}) {
         for (int i = 0; i < Coordinaat::GROOTTE; ++i) {
             const float plaats = static_cast<float>(i) + 0.5F - HALF_BORD;
-            schrijf(QString(QChar('A' + i)), middenX - HALF_BORD - 0.45F, plaats);
-            schrijf(QString::number(i + 1), middenX + plaats, -HALF_BORD - 0.5F);
+            schrijf(schilder, QString(QChar('A' + i)), {middenX - HALF_BORD - 0.45F, 0, plaats});
+            schrijf(schilder, QString::number(i + 1), {middenX + plaats, 0, -HALF_BORD - 0.5F});
         }
     }
 }
 
-void Zee3D::tekenBeeld() {
-    glClearColor(LUCHT.redF(), LUCHT.greenF(), LUCHT.blueF(), 1.0F);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_DEPTH_TEST);
-
-    const float tijd = static_cast<float>(klok.elapsed()) / 1000.0F;
+void Zee3D::tekenWereld(float tijd) {
     tekenWater(tijd);
     if (eigenBord == nullptr || vijandBord == nullptr) {
         return;
@@ -442,7 +226,7 @@ void Zee3D::tekenBeeld() {
     }
     bool opEigenBord = false;
     Coordinaat vak;
-    if (vijandActief && muisOpZee && !cameraDraait && vakOnder(muis, opEigenBord, vak) && !opEigenBord) {
+    if (vijandActief && isMuisOpBeeld() && vakOnder(getMuis(), opEigenBord, vak) && !opEigenBord) {
         tekenPlaat(false, vak, QColor(255, 200, 50));  // hier zou je schieten
     }
 }
@@ -451,11 +235,11 @@ void Zee3D::tekenWater(float tijd) {
     const float middens[2] = {MIDDEN_EIGEN, MIDDEN_VIJAND};
     const float actief[2] = {eigenActief ? 1.0F : 0.0F, vijandActief ? 1.0F : 0.0F};
     waterShader->bind();
-    waterShader->setUniformValue("camera", camera);
+    waterShader->setUniformValue("camera", getCamera());
     waterShader->setUniformValue("tijd", tijd);
-    waterShader->setUniformValue("oog", cameraPlaats);
+    waterShader->setUniformValue("oog", getCameraPlaats());
     waterShader->setUniformValue("zon", ZON);
-    waterShader->setUniformValue("lucht", alsVector(LUCHT));
+    waterShader->setUniformValue("lucht", gamecenter::alsVector(LUCHT));
     waterShader->setUniformValueArray("middens", middens, 2, 1);
     waterShader->setUniformValueArray("actief", actief, 2, 1);
     water->opbouw.bind();
@@ -482,7 +266,7 @@ void Zee3D::tekenBord(const logica::Bord& bord, bool toonSchepen, float middenX,
             buiten.scale(0.55F, 1.15F * flakker, 0.55F);
             tekenModel(*kegel, buiten, QColor(235, 70, 20), 1.0F);
             // De gele kern staat een beetje naar de camera toe, zodat je hem vanuit elke hoek ziet.
-            const QVector3D naarCamera = QVector3D(cameraPlaats.x() - x, 0, cameraPlaats.z() - z).normalized();
+            const QVector3D naarCamera = QVector3D(getCameraPlaats().x() - x, 0, getCameraPlaats().z() - z).normalized();
             plaats.translate(0.18F * naarCamera);
             plaats.scale(0.34F, 0.8F / flakker, 0.34F);
             tekenModel(*kegel, plaats, QColor(255, 200, 60), 1.0F);
@@ -537,89 +321,24 @@ void Zee3D::tekenPlaat(bool opEigenBord, const Coordinaat& vak, const QColor& kl
     tekenModel(*blok, plaats, kleur, 0.4F);
 }
 
-void Zee3D::tekenModel(Model& model, const QMatrix4x4& plaats, const QColor& kleur, float gloed) {
-    modelShader->bind();
-    modelShader->setUniformValue("camera", camera);
-    modelShader->setUniformValue("model", plaats);
-    modelShader->setUniformValue("normaalMatrix", plaats.normalMatrix());
-    modelShader->setUniformValue("oog", cameraPlaats);
-    modelShader->setUniformValue("zon", ZON);
-    modelShader->setUniformValue("verf", alsVector(kleur));
-    modelShader->setUniformValue("gloed", gloed);
-    model.opbouw.bind();
-    glDrawArrays(GL_TRIANGLES, 0, model.aantal);
-    model.opbouw.release();
-    modelShader->release();
-}
-
-void Zee3D::resizeEvent(QResizeEvent* event) {
-    QWidget::resizeEvent(event);
-    werkCameraBij();
-}
-
-void Zee3D::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
-    beeldTimer.start();
-}
-
-void Zee3D::hideEvent(QHideEvent* event) {
-    beeldTimer.stop();  // niet blijven rekenen voor een beeld dat niemand ziet
-    QWidget::hideEvent(event);
-}
-
-void Zee3D::leaveEvent(QEvent* event) {
-    QWidget::leaveEvent(event);
-    muisOpZee = false;
-    wisVoorbeeld();
-}
-
-void Zee3D::mousePressEvent(QMouseEvent* event) {
-    muis = event->position();
-    if (event->button() == Qt::LeftButton) {
-        muisBegin = muis;
-        cameraDraait = false;
-    } else if (event->button() == Qt::RightButton) {
-        emit rechtsGeklikt();
-    }
-}
-
-void Zee3D::mouseMoveEvent(QMouseEvent* event) {
-    const QPointF verschil = event->position() - muis;
-    muis = event->position();
-    muisOpZee = true;
-    if (event->buttons() & Qt::LeftButton) {
-        // Pas als je echt sleept, draait de camera. Een klik met een trillende hand blijft gewoon een klik.
-        const bool sleept = (muis - muisBegin).manhattanLength() >= QApplication::startDragDistance();
-        cameraDraait = cameraDraait || sleept;
-        if (cameraDraait) {
-            draaiing = std::clamp(draaiing - 0.3F * static_cast<float>(verschil.x()), -75.0F, 75.0F);
-            helling = std::clamp(helling + 0.25F * static_cast<float>(verschil.y()), 15.0F, 88.0F);  // nooit onder water
-            werkCameraBij();
-        }
-        return;
-    }
-    meldMuis();
-}
-
-void Zee3D::meldMuis() {
+void Zee3D::verwerkMuis() {
     bool opEigenBord = false;
     Coordinaat vak;
-    if (muisOpZee && vakOnder(muis, opEigenBord, vak) && opEigenBord) {
+    if (isMuisOpBeeld() && vakOnder(getMuis(), opEigenBord, vak) && opEigenBord) {
         emit eigenVakAangewezen(vak);
     } else {
         wisVoorbeeld();
     }
 }
 
-void Zee3D::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() != Qt::LeftButton) {
-        return;
-    }
-    const bool wasKlik = !cameraDraait;
-    cameraDraait = false;
+void Zee3D::verwerkRechtsklik() {
+    emit rechtsGeklikt();
+}
+
+void Zee3D::verwerkKlik(const QPointF& punt) {
     bool opEigenBord = false;
     Coordinaat vak;
-    if (!wasKlik || !vakOnder(event->position(), opEigenBord, vak)) {
+    if (!vakOnder(punt, opEigenBord, vak)) {
         return;
     }
     if (opEigenBord) {
@@ -627,11 +346,6 @@ void Zee3D::mouseReleaseEvent(QMouseEvent* event) {
     } else {
         emit vijandVakGeklikt(vak);
     }
-}
-
-void Zee3D::wheelEvent(QWheelEvent* event) {
-    zoom = std::clamp(zoom - 0.0006F * static_cast<float>(event->angleDelta().y()), 0.45F, 1.6F);
-    werkCameraBij();
 }
 
 }  // namespace zeeslag::gui

@@ -2,9 +2,9 @@
 
 #include <QApplication>
 
-#include "hoofdvenster.h"
+#include "startvenster.h"
 
-namespace zeeslag {
+namespace gamecenter {
 
 /// Bouwt de applicatie op, zodat main() niets anders hoeft te doen dan App aanmaken en run() oproepen.
 class App {
@@ -14,7 +14,7 @@ public:
 
 private:
     QApplication qtApp;          // moet eerst bestaan, vóór er widgets gemaakt worden
-    gui::HoofdVenster venster;
+    StartVenster venster;
 };
 
-}  // namespace zeeslag
+}  // namespace gamecenter

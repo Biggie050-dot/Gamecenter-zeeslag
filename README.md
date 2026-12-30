@@ -6,7 +6,9 @@ Een verzameling spellen in C++ en Qt. Je speelt tegen een bot of tegen een echte
 
 - **Zeeslag**: tegen een bot (makkelijk of moeilijk) of tegen een vriend via een website.
 
-Er komen nog meer spellen bij.
+- **Schaken**: met z'n tweeën op één pc. Tegen de computer en via de website komt nog.
+
+Je kiest een spel op het startscherm. Beide spellen zijn in 3D: sleep met de muis om de camera te draaien en scrol om te zoomen.
 
 ## Zeeslag spelen
 
@@ -17,7 +19,7 @@ Er komen nog meer spellen bij.
 
 Tegen de computer kun je stoppen en later verderspelen: **Spel → Spel opslaan** en **Spel → Spel laden**.
 
-Je speelt in 3D. Sleep met de muis om de camera te draaien en scrol om te zoomen. Op een pc zonder OpenGL 3.3 krijg je automatisch een gewoon 2D-beeld.
+Op een pc zonder OpenGL 3.3 krijg je automatisch een gewoon 2D-beeld.
 
 ### Tegen een vriend
 
@@ -26,6 +28,10 @@ Je speelt in 3D. Sleep met de muis om de camera te draaien en scrol om te zoomen
 3. Plaats allebei je schepen en klik op **Start spel**.
 
 Jullie moeten op hetzelfde netwerk (wifi) zitten.
+
+## Schaken spelen
+
+Klik op een stuk en daarna op een groen gemarkeerd veld. Een stuk dat je kunt slaan, staat op een rood veld. Rokeren doe je met de koning. Met **R** draai je het bord om.
 
 ## Bouwen
 

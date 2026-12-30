@@ -1,0 +1,126 @@
+// Vereiste 53: 53. test-driven development (= written test plan or unit tests)
+// Deze tests bedienen het startscherm en het schaakbord zoals een speler: ze klikken op de plaats op het scherm waar een veld
+// of een stuk getekend staat, en kijken of het juiste gebeurt.
+
+#include <QPointer>
+#include <QPushButton>
+#include <QtTest>
+
+#include "hoofdvenster.h"
+#include "schaakbord3d.h"
+#include "schaakvenster.h"
+#include "startvenster.h"
+
+using namespace schaken;
+using gamecenter::StartVenster;
+
+class TestSchaakVenster : public QObject {
+    Q_OBJECT
+
+private:
+    static void klik(SchaakBord3D& bord, const std::string& veld) {
+        QTest::mouseClick(&bord, Qt::LeftButton, {}, bord.plaatsOpScherm(Veld::vanTekst(veld)).toPoint());
+    }
+
+    static SchaakBord3D& bordVan(SchaakVenster& venster) {
+        auto* bord = venster.findChild<SchaakBord3D*>();
+        bord->resize(800, 600);
+        return *bord;
+    }
+
+private slots:
+    void elkVeldIsAanklikbaar_data() {
+        QTest::addColumn<bool>("gedraaid");
+        QTest::newRow("wit onderaan") << false;
+        QTest::newRow("zwart onderaan") << true;
+    }
+
+    void elkVeldIsAanklikbaar() {
+        QFETCH(bool, gedraaid);
+        SchaakBord3D bord;
+        bord.resize(800, 600);
+        bord.setZwartOnderaan(gedraaid);
+        bord.setStelling(Stelling::vanFen("k7/8/8/8/8/8/8/7K w - - 0 1"));
+        QSignalSpy geklikt(&bord, &SchaakBord3D::veldGeklikt);
+        for (int i = 0; i < 64; ++i) {
+            const Veld veld{i % 8, i / 8};
+            klik(bord, veld.naam());
+            QCOMPARE(geklikt.count(), i + 1);
+            QCOMPARE(geklikt.last().first().value<Veld>().naam(), veld.naam());
+        }
+        const bool witOnderaan = bord.plaatsOpScherm({0, 0}).y() > bord.plaatsOpScherm({0, 7}).y();
+        QCOMPARE(witOnderaan, !gedraaid);
+    }
+
+    void klikOpDeTopVanEenStuk() {
+        // De kroon van de koning op e1 steekt op het scherm boven e2 uit, maar je klikt toch op de koning.
+        SchaakBord3D bord;
+        bord.resize(800, 600);
+        bord.setStelling(Stelling::vanFen("k7/8/8/8/8/8/8/4K3 w - - 0 1"));
+        QSignalSpy geklikt(&bord, &SchaakBord3D::veldGeklikt);
+        QTest::mouseClick(&bord, Qt::LeftButton, {}, bord.plaatsOpScherm(Veld::vanTekst("e1"), 1.1F).toPoint());
+        QCOMPARE(geklikt.last().first().value<Veld>().naam(), std::string("e1"));
+    }
+
+    void zettenMetTweeKlikken() {
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        klik(bord, "e2");
+        klik(bord, "e4");
+        QCOMPARE(venster.getPartij().getZetten().size(), std::size_t(1));
+        QCOMPARE(venster.getPartij().getStelling().getStuk(Veld::vanTekst("e4")).soort, Soort::Pion);
+        QCOMPARE(venster.getPartij().getStelling().getBeurt(), Kleur::Zwart);
+    }
+
+    void verkeerdeKlikkenDoenNiets() {
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        klik(bord, "e7");  // zwart is nog niet aan zet
+        klik(bord, "e5");
+        klik(bord, "e2");
+        klik(bord, "e5");  // te ver voor een pion
+        QVERIFY(venster.getPartij().getZetten().empty());
+        klik(bord, "e2");
+        klik(bord, "g1");  // toch liever het paard
+        klik(bord, "f3");
+        QCOMPARE(venster.getPartij().getStelling().getStuk(Veld::vanTekst("f3")).soort, Soort::Paard);
+    }
+
+    void nieuwSpel() {
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        klik(bord, "e2");
+        klik(bord, "e4");
+        QMetaObject::invokeMethod(&venster, "nieuwSpel");
+        QCOMPARE(venster.getPartij().getStelling().fen(), Stelling().fen());
+    }
+
+    void startschermOpentElkSpel_data() {
+        QTest::addColumn<QString>("knop");
+        QTest::addColumn<QByteArray>("klasse");
+        QTest::newRow("zeeslag") << "zeeslag" << QByteArray("zeeslag::gui::HoofdVenster");
+        QTest::newRow("schaken") << "schaken" << QByteArray("schaken::SchaakVenster");
+    }
+
+    void startschermOpentElkSpel() {
+        QFETCH(QString, knop);
+        QFETCH(QByteArray, klasse);
+        StartVenster start;
+        start.show();
+        start.findChild<QPushButton*>(knop)->click();
+        QVERIFY(!start.isVisible());
+        QPointer<QWidget> spel;
+        for (QWidget* venster : QApplication::topLevelWidgets()) {
+            if (venster->isVisible() && venster->metaObject()->className() == klasse) {
+                spel = venster;
+            }
+        }
+        QVERIFY(!spel.isNull());
+        spel->close();
+        QVERIFY(start.isVisible());  // je komt terug op het startscherm
+        QTRY_VERIFY(spel.isNull());  // en het spel is echt opgeruimd
+    }
+};
+
+QTEST_MAIN(TestSchaakVenster)
+#include "tst_schaakvenster.moc"

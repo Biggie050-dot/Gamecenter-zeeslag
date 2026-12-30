@@ -1,9 +1,9 @@
 #include "app.h"
 
-namespace zeeslag {
+namespace gamecenter {
 
 App::App(int& argc, char** argv) : qtApp(argc, argv), venster() {
-    QApplication::setApplicationName("Zeeslag");
+    QApplication::setApplicationName("Gamecenter");
 }
 
 int App::run() {
@@ -11,4 +11,4 @@ int App::run() {
     return QApplication::exec();
 }
 
-}  // namespace zeeslag
+}  // namespace gamecenter

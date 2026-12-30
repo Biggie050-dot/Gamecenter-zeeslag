@@ -36,7 +36,12 @@ class HoofdVenster : public QMainWindow {
 public:
     explicit HoofdVenster(QWidget* parent = nullptr);
 
+signals:
+    /// Het venster gaat dicht: het startscherm mag terugkomen.
+    void gesloten();
+
 protected:
+    void closeEvent(QCloseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
 
 private slots:

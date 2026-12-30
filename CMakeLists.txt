@@ -10,6 +10,9 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Network OpenGL)
 qt_add_executable(Zeeslag
     src/main.cpp
     header/app.h src/app.cpp
+    # Gamecenter: gedeeld door alle spellen
+    header/startvenster.h src/startvenster.cpp
+    header/beeld3d.h src/beeld3d.cpp
     # Spellogica
     header/coordinaat.h src/coordinaat.cpp
     header/raster.h
@@ -31,6 +34,8 @@ qt_add_executable(Zeeslag
     # Schaken
     header/stelling.h src/stelling.cpp
     header/schaakpartij.h src/schaakpartij.cpp
+    header/schaakbord3d.h src/schaakbord3d.cpp
+    header/schaakvenster.h src/schaakvenster.cpp
     # Website voor de tweede speler
     header/webserver.h src/webserver.cpp
 )
@@ -63,17 +68,26 @@ qt_add_executable(tst_opslag tests/tst_opslag.cpp ${LOGICA}
     header/spel.h src/spel.cpp
     header/spelopslag.h src/spelopslag.cpp
 )
-qt_add_executable(tst_venster tests/tst_venster.cpp ${LOGICA}
+set(ZEESLAG_VENSTER ${LOGICA}
     header/spel.h src/spel.cpp
     header/spelopslag.h src/spelopslag.cpp
     header/webserver.h src/webserver.cpp
+    header/beeld3d.h src/beeld3d.cpp
     header/bordwidget.h src/bordwidget.cpp
     header/zee3d.h src/zee3d.cpp
     header/hoofdvenster.h src/hoofdvenster.cpp
 )
+qt_add_executable(tst_venster tests/tst_venster.cpp ${ZEESLAG_VENSTER})
+qt_add_executable(tst_schaakvenster tests/tst_schaakvenster.cpp ${ZEESLAG_VENSTER}
+    src/stelling.cpp src/schaakpartij.cpp
+    header/schaakbord3d.h src/schaakbord3d.cpp
+    header/schaakvenster.h src/schaakvenster.cpp
+    header/startvenster.h src/startvenster.cpp
+)
 target_link_libraries(tst_venster PRIVATE Qt6::Widgets Qt6::OpenGL)
+target_link_libraries(tst_schaakvenster PRIVATE Qt6::Widgets Qt6::OpenGL)
 qt_add_executable(tst_schaak tests/tst_schaak.cpp src/stelling.cpp src/schaakpartij.cpp)
-foreach(test tst_logica tst_spel tst_opslag tst_venster tst_schaak)
+foreach(test tst_logica tst_spel tst_opslag tst_venster tst_schaak tst_schaakvenster)
     target_include_directories(${test} PRIVATE header)
     target_include_directories(${test} SYSTEM PRIVATE extern)
     target_link_libraries(${test} PRIVATE Qt6::Concurrent Qt6::Network Qt6::Test)
@@ -82,4 +96,4 @@ foreach(test tst_logica tst_spel tst_opslag tst_venster tst_schaak)
     endif()
     add_test(NAME ${test} COMMAND ${test})
 endforeach()
-set_tests_properties(tst_venster PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)  # test zonder scherm
+set_tests_properties(tst_venster tst_schaakvenster PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)  # test zonder scherm
