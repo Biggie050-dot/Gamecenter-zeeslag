@@ -14,10 +14,12 @@
 class QAction;
 class QLabel;
 class QPushButton;
+class QStackedWidget;
 
 namespace zeeslag::gui {
 
 class BordWidget;
+class Zee3D;
 
 /// Tegen wie je speelt.
 enum class Tegenstander { MakkelijkeComputer, SlimmeComputer, Vriend };
@@ -58,6 +60,10 @@ private:
     /// Vervangt het huidige spel door een spel tussen deze twee spelers.
     void zetSpelKlaar(std::unique_ptr<spelers::Speler> jij, std::unique_ptr<spelers::Speler> ander, Tegenstander soort);
     void werkMenuBij();
+    /// Markeert in beide beelden het bord waarop je nu iets moet doen.
+    void markeer(bool eigen, bool vijand);
+    void setVoorbeeld(const std::vector<logica::Coordinaat>& vakken, bool geldig);
+    void wisVoorbeeld();
     void werkPlaatsingBij();
     void werkVijandTitelBij();
     void toonLink();
@@ -67,6 +73,8 @@ private:
     Spel* spel;
     BordWidget* eigenBord;
     BordWidget* vijandBord;
+    Zee3D* zee3d;
+    QStackedWidget* beelden;  // het 3D-beeld, of het gewone beeld als deze pc geen OpenGL 3.3 heeft
     QLabel* eigenTitel;
     QLabel* vijandTitel;
     QPushButton* draaiKnop;

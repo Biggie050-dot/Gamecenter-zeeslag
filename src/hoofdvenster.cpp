@@ -10,6 +10,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTimer>
@@ -20,6 +21,7 @@
 #include "fouten.h"
 #include "mensspeler.h"
 #include "slimmecomputer.h"
+#include "zee3d.h"
 
 namespace zeeslag::gui {
 
@@ -43,6 +45,8 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     spel(nullptr),
     eigenBord(new BordWidget(true)),
     vijandBord(new BordWidget(false)),
+    zee3d(new Zee3D()),
+    beelden(new QStackedWidget()),
     eigenTitel(new QLabel(tr("Jouw vloot"))),
     vijandTitel(new QLabel(tr("Vijandelijke wateren"))),
     draaiKnop(new QPushButton(tr("Draaien (R)"))),
@@ -68,18 +72,23 @@ HoofdVenster::HoofdVenster(QWidget* parent)
 
     auto* centraal = new QWidget(this);
     auto* hoofdLayout = new QVBoxLayout(centraal);
-    auto* bordenLayout = new QHBoxLayout();
-    auto* linksLayout = new QVBoxLayout();
-    auto* rechtsLayout = new QVBoxLayout();
+    auto* titelLayout = new QHBoxLayout();
+    auto* gewoonBeeld = new QWidget();
+    auto* bordenLayout = new QHBoxLayout(gewoonBeeld);
     auto* knoppenLayout = new QHBoxLayout();
 
-    linksLayout->addWidget(eigenTitel);
-    linksLayout->addWidget(eigenBord, 1);
-    rechtsLayout->addWidget(vijandTitel);
-    rechtsLayout->addWidget(vijandBord, 1);
-    bordenLayout->addLayout(linksLayout);
+    titelLayout->addWidget(eigenTitel, 1);
+    titelLayout->addSpacing(24);
+    titelLayout->addWidget(vijandTitel, 1);
+    bordenLayout->setContentsMargins(0, 0, 0, 0);
+    bordenLayout->addWidget(eigenBord, 1);
     bordenLayout->addSpacing(24);
-    bordenLayout->addLayout(rechtsLayout);
+    bordenLayout->addWidget(vijandBord, 1);
+    beelden->addWidget(gewoonBeeld);
+    beelden->addWidget(zee3d);
+    if (zee3d->isBruikbaar()) {
+        beelden->setCurrentWidget(zee3d);  // anders blijft het gewone beeld staan, zodat je ook zonder OpenGL kunt spelen
+    }
 
     knoppenLayout->addWidget(draaiKnop);
     knoppenLayout->addWidget(willekeurigKnop);
@@ -87,7 +96,8 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     knoppenLayout->addStretch();
     knoppenLayout->addWidget(startKnop);
 
-    hoofdLayout->addLayout(bordenLayout, 1);
+    hoofdLayout->addLayout(titelLayout);
+    hoofdLayout->addWidget(beelden, 1);
     hoofdLayout->addLayout(knoppenLayout);
     setCentralWidget(centraal);
     bouwMenu();
@@ -103,6 +113,9 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     connect(eigenBord, &BordWidget::vakGeklikt, this, &HoofdVenster::plaatsVolgendSchip);
     connect(eigenBord, &BordWidget::vakAangewezen, this, &HoofdVenster::toonVoorbeeld);
     connect(eigenBord, &BordWidget::rechtsGeklikt, this, &HoofdVenster::draai);
+    connect(zee3d, &Zee3D::eigenVakGeklikt, this, &HoofdVenster::plaatsVolgendSchip);
+    connect(zee3d, &Zee3D::eigenVakAangewezen, this, &HoofdVenster::toonVoorbeeld);
+    connect(zee3d, &Zee3D::rechtsGeklikt, this, &HoofdVenster::draai);
     connect(draaiKnop, &QPushButton::clicked, this, &HoofdVenster::draai);
     connect(willekeurigKnop, &QPushButton::clicked, this, &HoofdVenster::plaatsWillekeurig);
     connect(wisKnop, &QPushButton::clicked, this, &HoofdVenster::wisVloot);
@@ -172,12 +185,14 @@ void HoofdVenster::zetSpelKlaar(std::unique_ptr<spelers::Speler> jij, std::uniqu
         spel->disconnect(this);
         eigenBord->setBord(nullptr);
         vijandBord->setBord(nullptr);
+        zee3d->setBorden(nullptr, nullptr);
         spel->deleteLater();
         spel = nullptr;
     }
 
     spel = new Spel(std::move(jij), std::move(ander), this);
     connect(vijandBord, &BordWidget::vakGeklikt, spel, &Spel::verwerkKlik);
+    connect(zee3d, &Zee3D::vijandVakGeklikt, spel, &Spel::verwerkKlik);
     connect(spel, &Spel::schotGelost, this, &HoofdVenster::verwerkSchot);
     connect(spel, &Spel::beurtGewisseld, this, &HoofdVenster::verwerkBeurt);
     // Queued: toonWinnaar() wacht op je antwoord. Zo krijgt je vriend eerst nog het resultaat van zijn laatste schot.
@@ -190,6 +205,7 @@ void HoofdVenster::zetSpelKlaar(std::unique_ptr<spelers::Speler> jij, std::uniqu
 
     eigenBord->setBord(&spel->getSpeler(0).getBord());
     vijandBord->setBord(&spel->getSpeler(1).getBord());
+    zee3d->setBorden(&spel->getSpeler(0).getBord(), &spel->getSpeler(1).getBord());
 
     tegenstander = soort;
     webServer.setSpel(soort == Tegenstander::Vriend ? spel : nullptr);
@@ -233,11 +249,10 @@ void HoofdVenster::werkPlaatsingBij() {
     willekeurigKnop->setEnabled(plaatsen);
     wisKnop->setEnabled(plaatsen && volgendSchip > 0);
     startKnop->setEnabled(plaatsen && klaar && tegenstanderKlaar);
-    eigenBord->setActief(plaatsen);
     if (!plaatsen) {
         return;  // tijdens het spel bepaalt verwerkBeurt() welk bord gemarkeerd is
     }
-    vijandBord->setActief(false);
+    markeer(true, false);
 
     if (klaar && !tegenstanderKlaar) {
         statusBar()->showMessage(tr("Je vloot staat klaar. Wacht tot %1 ook klaar is.")
@@ -257,13 +272,13 @@ void HoofdVenster::werkPlaatsingBij() {
 
 void HoofdVenster::toonVoorbeeld(const Coordinaat& vak) {
     if (!isAanHetPlaatsen() || volgendSchip >= tePlaatsen.size()) {
-        eigenBord->wisVoorbeeld();
+        wisVoorbeeld();
         return;
     }
     logica::Schip schip = tePlaatsen[volgendSchip];
     try {
         schip.plaats(vak, richting);
-        eigenBord->setVoorbeeld(schip.getVakken(), mijnBord().kanPlaatsen(schip));
+        setVoorbeeld(schip.getVakken(), mijnBord().kanPlaatsen(schip));
     } catch (const logica::OngeldigePlaatsing&) {
         // Het schip valt van het bord: toon het deel dat nog op het bord ligt, in het rood.
         std::vector<Coordinaat> zichtbaar;
@@ -274,7 +289,7 @@ void HoofdVenster::toonVoorbeeld(const Coordinaat& vak) {
                 zichtbaar.emplace_back(rij, kolom);
             }
         }
-        eigenBord->setVoorbeeld(zichtbaar, false);
+        setVoorbeeld(zichtbaar, false);
     }
 }
 
@@ -291,7 +306,7 @@ void HoofdVenster::plaatsVolgendSchip(const Coordinaat& vak) {
         schip.plaats(vak, richting);
         mijnBord().plaatsSchip(schip);
         ++volgendSchip;
-        eigenBord->wisVoorbeeld();
+        wisVoorbeeld();
         eigenBord->update();
         werkPlaatsingBij();
     } catch (const logica::OngeldigePlaatsing& fout) {
@@ -305,10 +320,13 @@ void HoofdVenster::draai() {
     }
     richting = richting == logica::Richting::Horizontaal ? logica::Richting::Verticaal : logica::Richting::Horizontaal;
     const QPoint muis = eigenBord->mapFromGlobal(QCursor::pos());
-    if (eigenBord->rect().contains(muis)) {
+    if (eigenBord->isVisible() && eigenBord->rect().contains(muis)) {
         QMouseEvent beweging(QEvent::MouseMove, QPointF(muis), eigenBord->mapToGlobal(QPointF(muis)), Qt::NoButton,
                              Qt::NoButton, Qt::NoModifier);
         QCoreApplication::sendEvent(eigenBord, &beweging);  // voorbeeld meteen in de nieuwe richting tonen
+    }
+    if (zee3d->isVisible()) {
+        zee3d->meldMuis();
     }
 }
 
@@ -366,8 +384,7 @@ void HoofdVenster::verwerkSchot(int doelSpeler, Coordinaat vak, SchotResultaat r
 
 void HoofdVenster::verwerkBeurt(int beurt) {
     werkMenuBij();
-    eigenBord->setActief(false);
-    vijandBord->setActief(beurt == 0);
+    markeer(false, beurt == 0);
     vijandBord->setCursor(beurt == 0 ? Qt::CrossCursor : Qt::WaitCursor);
     const QString naam = QString::fromStdString(spel->getSpeler(1).getNaam());
     eigenTitel->setText(beurt == 0 ? tr("Jouw vloot") : tr("Jouw vloot (%1 is aan de beurt)").arg(naam));
@@ -375,7 +392,7 @@ void HoofdVenster::verwerkBeurt(int beurt) {
 
 void HoofdVenster::toonWinnaar(int winnaar) {
     werkMenuBij();
-    vijandBord->setActief(false);
+    markeer(false, false);
     vijandBord->unsetCursor();
     eigenTitel->setText(tr("Jouw vloot"));
     const QString naam = QString::fromStdString(spel->getSpeler(winnaar).getNaam());
@@ -418,6 +435,22 @@ void HoofdVenster::laadSpel() {
         statusBar()->showMessage(QString::fromStdString(fout.what()));
     }
     werkMenuBij();
+}
+
+void HoofdVenster::markeer(bool eigen, bool vijand) {
+    eigenBord->setActief(eigen);
+    vijandBord->setActief(vijand);
+    zee3d->setActief(eigen, vijand);
+}
+
+void HoofdVenster::setVoorbeeld(const std::vector<Coordinaat>& vakken, bool geldig) {
+    eigenBord->setVoorbeeld(vakken, geldig);
+    zee3d->setVoorbeeld(vakken, geldig);
+}
+
+void HoofdVenster::wisVoorbeeld() {
+    eigenBord->wisVoorbeeld();
+    zee3d->wisVoorbeeld();
 }
 
 void HoofdVenster::nieuwSpelMetVriend() {

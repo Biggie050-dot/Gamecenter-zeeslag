@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Network)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Network OpenGL)
 
 qt_add_executable(Zeeslag
     src/main.cpp
@@ -24,6 +24,7 @@ qt_add_executable(Zeeslag
     # Spel en GUI
     header/spel.h src/spel.cpp
     header/bordwidget.h src/bordwidget.cpp
+    header/zee3d.h src/zee3d.cpp
     header/hoofdvenster.h src/hoofdvenster.cpp
     # Opslaan en laden
     header/spelopslag.h src/spelopslag.cpp
@@ -33,7 +34,7 @@ qt_add_executable(Zeeslag
 qt_add_resources(Zeeslag "web" PREFIX "/" FILES web/index.html)
 target_include_directories(Zeeslag PRIVATE header)
 target_include_directories(Zeeslag SYSTEM PRIVATE extern)  # nlohmann/json: één headerbestand, zit in dit project
-target_link_libraries(Zeeslag PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network)
+target_link_libraries(Zeeslag PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::OpenGL)
 set_target_properties(Zeeslag PROPERTIES WIN32_EXECUTABLE ON MACOSX_BUNDLE ON)
 
 if(MSVC)
@@ -64,9 +65,10 @@ qt_add_executable(tst_venster tests/tst_venster.cpp ${LOGICA}
     header/spelopslag.h src/spelopslag.cpp
     header/webserver.h src/webserver.cpp
     header/bordwidget.h src/bordwidget.cpp
+    header/zee3d.h src/zee3d.cpp
     header/hoofdvenster.h src/hoofdvenster.cpp
 )
-target_link_libraries(tst_venster PRIVATE Qt6::Widgets)
+target_link_libraries(tst_venster PRIVATE Qt6::Widgets Qt6::OpenGL)
 foreach(test tst_logica tst_spel tst_opslag tst_venster)
     target_include_directories(${test} PRIVATE header)
     target_include_directories(${test} SYSTEM PRIVATE extern)

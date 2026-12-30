@@ -17,6 +17,8 @@ Er komen nog meer spellen bij.
 
 Tegen de computer kun je stoppen en later verderspelen: **Spel → Spel opslaan** en **Spel → Spel laden**.
 
+Je speelt in 3D. Sleep met de muis om de camera te draaien en scrol om te zoomen. Op een pc zonder OpenGL 3.3 krijg je automatisch een gewoon 2D-beeld.
+
 ### Tegen een vriend
 
 1. Kies **Spel → Nieuw spel: tegen een vriend** en stuur de link naar je vriend. Vraagt Windows Firewall om toestemming, sta het dan toe.
