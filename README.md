@@ -15,6 +15,8 @@ Er komen nog meer spellen bij.
 3. Klik op **Start spel**.
 4. Schiet op het rechterbord. Wie eerst alle schepen van de ander laat zinken, wint.
 
+Tegen de computer kun je stoppen en later verderspelen: **Spel → Spel opslaan** en **Spel → Spel laden**.
+
 ### Tegen een vriend
 
 1. Kies **Spel → Nieuw spel: tegen een vriend** en stuur de link naar je vriend. Vraagt Windows Firewall om toestemming, sta het dan toe.

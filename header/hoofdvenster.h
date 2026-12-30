@@ -1,14 +1,17 @@
 #pragma once
 
 #include <QMainWindow>
+#include <memory>
 #include <random>
 #include <vector>
 
 #include "coordinaat.h"
 #include "schip.h"
 #include "spel.h"
+#include "spelopslag.h"
 #include "webserver.h"
 
+class QAction;
 class QLabel;
 class QPushButton;
 
@@ -37,6 +40,8 @@ protected:
 private slots:
     void nieuwSpel(zeeslag::gui::Tegenstander soort);
     void nieuwSpelMetVriend();
+    void bewaarSpel();
+    void laadSpel();
     void toonVoorbeeld(const zeeslag::logica::Coordinaat& vak);
     void plaatsVolgendSchip(const zeeslag::logica::Coordinaat& vak);
     void draai();
@@ -50,6 +55,9 @@ private slots:
 
 private:
     void bouwMenu();
+    /// Vervangt het huidige spel door een spel tussen deze twee spelers.
+    void zetSpelKlaar(std::unique_ptr<spelers::Speler> jij, std::unique_ptr<spelers::Speler> ander, Tegenstander soort);
+    void werkMenuBij();
     void werkPlaatsingBij();
     void werkVijandTitelBij();
     void toonLink();
@@ -65,6 +73,8 @@ private:
     QPushButton* willekeurigKnop;
     QPushButton* wisKnop;
     QPushButton* startKnop;
+    QAction* bewaarActie;
+    QAction* laadActie;
 
     std::vector<logica::Schip> tePlaatsen;
     std::size_t volgendSchip;
@@ -72,6 +82,7 @@ private:
     Tegenstander tegenstander;
     std::mt19937 rng;
     netwerk::WebServer webServer;
+    opslag::SpelOpslag spelOpslag;
 };
 
 }  // namespace zeeslag::gui

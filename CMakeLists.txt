@@ -59,7 +59,15 @@ qt_add_executable(tst_opslag tests/tst_opslag.cpp ${LOGICA}
     header/spel.h src/spel.cpp
     header/spelopslag.h src/spelopslag.cpp
 )
-foreach(test tst_logica tst_spel tst_opslag)
+qt_add_executable(tst_venster tests/tst_venster.cpp ${LOGICA}
+    header/spel.h src/spel.cpp
+    header/spelopslag.h src/spelopslag.cpp
+    header/webserver.h src/webserver.cpp
+    header/bordwidget.h src/bordwidget.cpp
+    header/hoofdvenster.h src/hoofdvenster.cpp
+)
+target_link_libraries(tst_venster PRIVATE Qt6::Widgets)
+foreach(test tst_logica tst_spel tst_opslag tst_venster)
     target_include_directories(${test} PRIVATE header)
     target_include_directories(${test} SYSTEM PRIVATE extern)
     target_link_libraries(${test} PRIVATE Qt6::Concurrent Qt6::Network Qt6::Test)
@@ -68,3 +76,4 @@ foreach(test tst_logica tst_spel tst_opslag)
     endif()
     add_test(NAME ${test} COMMAND ${test})
 endforeach()
+set_tests_properties(tst_venster PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)  # test zonder scherm

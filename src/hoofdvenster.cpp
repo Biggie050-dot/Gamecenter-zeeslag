@@ -10,6 +10,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -24,6 +25,14 @@ namespace zeeslag::gui {
 
 using logica::Coordinaat;
 using logica::SchotResultaat;
+
+namespace {
+/// Het bewaarde spel staat in de map voor programmagegevens van de gebruiker, op Windows bv. AppData\Local\Zeeslag.
+std::filesystem::path opslagBestand() {
+    const QString map = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    return std::filesystem::path(map.toStdWString()) / "Zeeslag" / "spel.json";
+}
+}  // namespace
 
 // Vereiste 41: 41. dynamic memory allocation (new)
 // Alle widgets worden met new aangemaakt met een Qt-parent. Ze moeten blijven bestaan zolang het venster open is,
@@ -40,12 +49,15 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     willekeurigKnop(new QPushButton(tr("Willekeurig plaatsen"))),
     wisKnop(new QPushButton(tr("Wissen"))),
     startKnop(new QPushButton(tr("Start spel"))),
+    bewaarActie(new QAction(tr("Spel o&pslaan"), this)),
+    laadActie(new QAction(tr("Spel &laden"), this)),
     tePlaatsen(),
     volgendSchip(0),
     richting(logica::Richting::Horizontaal),
     tegenstander(Tegenstander::MakkelijkeComputer),
     rng(std::random_device{}()),
-    webServer() {
+    webServer(),
+    spelOpslag(opslagBestand()) {
     setWindowTitle(tr("Zeeslag"));
 
     QFont titelLettertype = eigenTitel->font();
@@ -119,25 +131,19 @@ void HoofdVenster::bouwMenu() {
     QAction* vriend = spelMenu->addAction(tr("Nieuw spel: tegen een &vriend"));
     connect(vriend, &QAction::triggered, this, &HoofdVenster::nieuwSpelMetVriend);
     spelMenu->addSeparator();
+    spelMenu->addAction(bewaarActie);
+    bewaarActie->setShortcut(QKeySequence::Save);
+    connect(bewaarActie, &QAction::triggered, this, &HoofdVenster::bewaarSpel);
+    spelMenu->addAction(laadActie);
+    laadActie->setShortcut(QKeySequence::Open);
+    connect(laadActie, &QAction::triggered, this, &HoofdVenster::laadSpel);
+    spelMenu->addSeparator();
     QAction* afsluiten = spelMenu->addAction(tr("&Afsluiten"));
     afsluiten->setShortcut(QKeySequence::Quit);
     connect(afsluiten, &QAction::triggered, this, &QWidget::close);
 }
 
 void HoofdVenster::nieuwSpel(Tegenstander soort) {
-    // Vereiste 42: 42. dynamic memory removing (delete or kill children)
-    // Het vorige spel wordt opgeruimd met deleteLater(): Qt verwijdert het pas als de huidige gebeurtenis afgehandeld
-    // is, zodat er geen slot meer loopt op een object dat al weg is. Spel was een child van dit venster en ruimt
-    // op zijn beurt zijn spelers en zijn QFutureWatcher op. De widgets zelf zijn children van het venster en
-    // worden door Qt verwijderd wanneer het venster sluit ("kill children").
-    if (spel != nullptr) {
-        spel->disconnect(this);
-        eigenBord->setBord(nullptr);
-        vijandBord->setBord(nullptr);
-        spel->deleteLater();
-        spel = nullptr;
-    }
-
     std::unique_ptr<spelers::Speler> speler2;
     if (soort == Tegenstander::Vriend) {
         const QString naam = webServer.getGastNaam();
@@ -152,8 +158,25 @@ void HoofdVenster::nieuwSpel(Tegenstander soort) {
         computer->plaatsVloot();
         speler2 = std::move(computer);
     }
+    zetSpelKlaar(std::make_unique<spelers::MensSpeler>("Jij"), std::move(speler2), soort);
+}
 
-    spel = new Spel(std::make_unique<spelers::MensSpeler>("Jij"), std::move(speler2), this);
+void HoofdVenster::zetSpelKlaar(std::unique_ptr<spelers::Speler> jij, std::unique_ptr<spelers::Speler> ander,
+                                Tegenstander soort) {
+    // Vereiste 42: 42. dynamic memory removing (delete or kill children)
+    // Het vorige spel wordt opgeruimd met deleteLater(): Qt verwijdert het pas als de huidige gebeurtenis afgehandeld
+    // is, zodat er geen slot meer loopt op een object dat al weg is. Spel was een child van dit venster en ruimt
+    // op zijn beurt zijn spelers en zijn QFutureWatcher op. De widgets zelf zijn children van het venster en
+    // worden door Qt verwijderd wanneer het venster sluit ("kill children").
+    if (spel != nullptr) {
+        spel->disconnect(this);
+        eigenBord->setBord(nullptr);
+        vijandBord->setBord(nullptr);
+        spel->deleteLater();
+        spel = nullptr;
+    }
+
+    spel = new Spel(std::move(jij), std::move(ander), this);
     connect(vijandBord, &BordWidget::vakGeklikt, spel, &Spel::verwerkKlik);
     connect(spel, &Spel::schotGelost, this, &HoofdVenster::verwerkSchot);
     connect(spel, &Spel::beurtGewisseld, this, &HoofdVenster::verwerkBeurt);
@@ -175,6 +198,7 @@ void HoofdVenster::nieuwSpel(Tegenstander soort) {
     volgendSchip = 0;
     richting = logica::Richting::Horizontaal;
     werkPlaatsingBij();
+    werkMenuBij();
 }
 
 void HoofdVenster::werkVijandTitelBij() {
@@ -341,6 +365,7 @@ void HoofdVenster::verwerkSchot(int doelSpeler, Coordinaat vak, SchotResultaat r
 }
 
 void HoofdVenster::verwerkBeurt(int beurt) {
+    werkMenuBij();
     eigenBord->setActief(false);
     vijandBord->setActief(beurt == 0);
     vijandBord->setCursor(beurt == 0 ? Qt::CrossCursor : Qt::WaitCursor);
@@ -349,6 +374,7 @@ void HoofdVenster::verwerkBeurt(int beurt) {
 }
 
 void HoofdVenster::toonWinnaar(int winnaar) {
+    werkMenuBij();
     vijandBord->setActief(false);
     vijandBord->unsetCursor();
     eigenTitel->setText(tr("Jouw vloot"));
@@ -360,6 +386,38 @@ void HoofdVenster::toonWinnaar(int winnaar) {
     if (knop == QMessageBox::Yes) {
         nieuwSpel(tegenstander);
     }
+}
+
+void HoofdVenster::werkMenuBij() {
+    bewaarActie->setEnabled(spel->isGestart() && !spel->isGedaan() && tegenstander != Tegenstander::Vriend);
+    laadActie->setEnabled(spelOpslag.bestaat());
+}
+
+void HoofdVenster::bewaarSpel() {
+    try {
+        spelOpslag.bewaar(*spel, tegenstander == Tegenstander::SlimmeComputer);
+        statusBar()->showMessage(tr("Spel bewaard. Met Spel > Spel laden speel je later verder."), 4000);
+    } catch (const opslag::OpslagFout& fout) {
+        statusBar()->showMessage(QString::fromStdString(fout.what()));
+    }
+    werkMenuBij();
+}
+
+void HoofdVenster::laadSpel() {
+    try {
+        // Eerst laden, dan pas vervangen: is het bestand beschadigd, dan speel je gewoon verder met het huidige spel.
+        opslag::BewaardSpel bewaard = spelOpslag.laad();
+        zetSpelKlaar(std::move(bewaard.jij), std::move(bewaard.computer),
+                     bewaard.moeilijk ? Tegenstander::SlimmeComputer : Tegenstander::MakkelijkeComputer);
+        volgendSchip = tePlaatsen.size();  // je vloot staat al op het bord
+        spel->start(bewaard.beurt);
+        werkPlaatsingBij();
+        statusBar()->showMessage(bewaard.beurt == 0 ? tr("Spel geladen. Jij bent aan de beurt.")
+                                                    : tr("Spel geladen. De computer is aan de beurt."));
+    } catch (const opslag::OpslagFout& fout) {
+        statusBar()->showMessage(QString::fromStdString(fout.what()));
+    }
+    werkMenuBij();
 }
 
 void HoofdVenster::nieuwSpelMetVriend() {
