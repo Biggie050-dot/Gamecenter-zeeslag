@@ -16,6 +16,9 @@ namespace zeeslag::gui {
 
 class BordWidget;
 
+/// Tegen wie je speelt.
+enum class Tegenstander { MakkelijkeComputer, SlimmeComputer, Vriend };
+
 /// Hoofdvenster: menu, twee borden, knoppen om de vloot te plaatsen en een statusbalk.
 class HoofdVenster : public QMainWindow {
     Q_OBJECT
@@ -27,7 +30,8 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private slots:
-    void nieuwSpel(bool moeilijk);
+    void nieuwSpel(zeeslag::gui::Tegenstander soort);
+    void nieuwSpelMetVriend();
     void toonVoorbeeld(const zeeslag::logica::Coordinaat& vak);
     void plaatsVolgendSchip(const zeeslag::logica::Coordinaat& vak);
     void draai();
@@ -37,11 +41,12 @@ private slots:
     void verwerkSchot(int doelSpeler, zeeslag::logica::Coordinaat vak, zeeslag::logica::SchotResultaat resultaat);
     void verwerkBeurt(int beurt);
     void toonWinnaar(int winnaar);
-    void openWebsite();
+    void verwerkGast(const QString& naam);
 
 private:
     void bouwMenu();
     void werkPlaatsingBij();
+    void werkVijandTitelBij();
     bool isAanHetPlaatsen() const;
     logica::Bord& mijnBord();
 
@@ -58,7 +63,7 @@ private:
     std::vector<logica::Schip> tePlaatsen;
     std::size_t volgendSchip;
     logica::Richting richting;
-    bool moeilijkeModus;
+    Tegenstander tegenstander;
     std::mt19937 rng;
     netwerk::WebServer webServer;
 };

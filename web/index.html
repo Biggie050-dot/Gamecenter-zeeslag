@@ -10,25 +10,43 @@
     min-height: 100vh;
     display: grid;
     place-content: center;
-    padding: 24px;
+    padding: 16px;
     box-sizing: border-box;
     background: #14304a;
     color: #f2f7fb;
     font-family: "Segoe UI", system-ui, sans-serif;
     text-align: center;
   }
-  h1 { margin: 0 0 8px; font-size: 40px; }
+  h1 { margin: 0 0 8px; font-size: 36px; }
   p { margin: 0; font-size: 18px; color: #c3d8ea; }
   form { display: grid; gap: 16px; width: min(300px, 80vw); margin: 24px auto 0; text-align: left; }
   label { display: grid; gap: 6px; font-size: 16px; }
-  input, button { padding: 12px; border: 0; border-radius: 8px; font: inherit; font-size: 18px; }
+  input, .knop { padding: 12px; border: 0; border-radius: 8px; font: inherit; font-size: 18px; }
   input { background: #f2f7fb; color: #14304a; }
   #code { text-transform: uppercase; letter-spacing: 4px; }
-  button { background: #ffb84d; color: #14304a; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: 0.6; cursor: default; }
+  .knop { background: #ffb84d; color: #14304a; font-weight: 600; cursor: pointer; }
+  .knop.rustig { background: #2b5273; color: #f2f7fb; }
+  .knop:disabled { opacity: 0.5; cursor: default; }
+  .knoppen { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
   :focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
-  #fout { min-height: 24px; margin-top: 16px; color: #ffb3a1; }
+  #fout { min-height: 24px; margin-top: 12px; color: #ffb3a1; }
   [hidden] { display: none !important; }
+
+  /* Het bord: 1 kolom letters + 10 vakken, met een rij cijfers erboven. */
+  .bord {
+    display: grid;
+    grid-template-columns: 24px repeat(10, 1fr);
+    gap: 2px;
+    width: min(440px, 92vw);
+    margin: 16px auto 0;
+    touch-action: manipulation;
+  }
+  .bord span { display: grid; place-items: center; font-size: 14px; color: #c3d8ea; }
+  .vak { aspect-ratio: 1; padding: 0; border: 0; border-radius: 3px; background: #d6e8f8; }
+  .vak.schip { background: #5d6f84; }
+  .vak.mag { background: #22a05a; }
+  .vak.magniet { background: #dc3232; }
+  .bord.plaatsen .vak { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -40,20 +58,33 @@
       <form id="formulier">
         <label>Naam <input id="naam" maxlength="20" autocomplete="nickname" required></label>
         <label>Code <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" required></label>
-        <button id="knop">Meedoen</button>
+        <button class="knop" id="doemee">Meedoen</button>
       </form>
     </section>
 
-    <section id="wachten" hidden>
-      <p id="welkom"></p>
+    <section id="spel" hidden>
+      <p id="uitleg" aria-live="polite"></p>
+      <div id="eigenBord" class="bord"></div>
+      <div id="knoppen" class="knoppen">
+        <button class="knop rustig" id="draai">Draaien</button>
+        <button class="knop rustig" id="willekeurig">Willekeurig</button>
+        <button class="knop rustig" id="wis">Opnieuw</button>
+      </div>
     </section>
 
     <p id="fout" role="alert"></p>
   </main>
 
 <script>
+  const GROOTTE = 10;
   const el = id => document.getElementById(id);
   let token = sessionStorage.getItem("token");  // blijft bewaard als je de pagina vernieuwt
+  let toestand = null;                          // laatste antwoord van het spel
+  let geplaatst = [];                           // schepen die je al neerzette: {rij, kolom, verticaal}
+  let verticaal = false;
+  let aangewezen = null;                        // vak onder de muis: {rij, kolom}
+
+  // ---- Praten met het spel ----
 
   // Stuurt een bericht naar het spel en geeft het antwoord terug. Gooit een Error met uitleg als het misgaat.
   async function vraag(pad, gegevens) {
@@ -76,35 +107,159 @@
     return inhoud;
   }
 
-  function toon(toestand) {
-    el("meedoen").hidden = Boolean(toestand);
-    el("wachten").hidden = !toestand;
-    if (toestand) {
-      el("welkom").textContent = `Hallo ${toestand.naam}, je doet mee! Wacht tot het spel begint.`;
+  // Haalt de toestand op, of voert een actie uit (die ook de toestand teruggeeft), en tekent het resultaat.
+  async function werkBij(pad = "/api/toestand", gegevens) {
+    try {
+      const nieuw = await vraag(pad, gegevens);
+      const andereFase = !toestand || toestand.fase !== nieuw.fase;
+      toestand = nieuw;
+      if (andereFase) {
+        geplaatst = [];
+      }
+      el("fout").textContent = "";
+    } catch (fout) {
+      el("fout").textContent = fout.message;
+      if (fout.status === 401) {  // het spel is herstart of iemand anders nam je plaats in
+        token = null;
+        toestand = null;
+        sessionStorage.removeItem("token");
+      } else if (pad === "/api/vloot") {
+        geplaatst = [];
+      }
     }
+    teken();
   }
 
   // Vraagt elke seconde hoe het spel ervoor staat.
   async function volg() {
     while (token) {
-      try {
-        toon(await vraag("/api/toestand"));
-        el("fout").textContent = "";
-      } catch (fout) {
-        el("fout").textContent = fout.message;
-        if (fout.status === 401) {  // het spel is herstart of iemand anders nam je plaats in
-          token = null;
-          sessionStorage.removeItem("token");
-          toon(null);
-        }
-      }
+      await werkBij();
       await new Promise(klaar => setTimeout(klaar, 1000));
     }
   }
 
+  // ---- Schepen plaatsen ----
+
+  function vakkenVan(plaats, lengte) {
+    return Array.from({ length: lengte }, (_, i) => ({
+      rij: plaats.rij + (plaats.verticaal ? i : 0),
+      kolom: plaats.kolom + (plaats.verticaal ? 0 : i)
+    }));
+  }
+
+  // Alle vakken waar nu een schip ligt, tijdens het plaatsen.
+  function bezet() {
+    return geplaatst.flatMap((plaats, i) => vakkenVan(plaats, toestand.vloot[i].lengte));
+  }
+
+  // Zelfde regels als in het spel: op het bord blijven en geen ander schip raken, ook niet diagonaal.
+  function magHier(vakken) {
+    const schepen = bezet();
+    return vakken.every(vak => vak.rij < GROOTTE && vak.kolom < GROOTTE &&
+      !schepen.some(s => Math.abs(s.rij - vak.rij) <= 1 && Math.abs(s.kolom - vak.kolom) <= 1));
+  }
+
+  function volgendSchip() {
+    return toestand && toestand.fase === "plaatsen" ? toestand.vloot[geplaatst.length] : undefined;
+  }
+
+  function plaats(vak) {
+    const schip = volgendSchip();
+    if (!schip) {
+      return;
+    }
+    const nieuw = { ...vak, verticaal };
+    if (!magHier(vakkenVan(nieuw, schip.lengte))) {
+      el("fout").textContent = "Hier past het schip niet. Schepen mogen elkaar niet raken.";
+      return;
+    }
+    el("fout").textContent = "";
+    geplaatst.push(nieuw);
+    aangewezen = null;
+    teken();
+    if (geplaatst.length === toestand.vloot.length) {
+      werkBij("/api/vloot", { schepen: geplaatst });
+    }
+  }
+
+  // ---- Tekenen ----
+
+  function maakBord(bord) {
+    bord.append(document.createElement("span"));
+    for (let kolom = 1; kolom <= GROOTTE; ++kolom) {
+      bord.append(Object.assign(document.createElement("span"), { textContent: kolom }));
+    }
+    for (let rij = 0; rij < GROOTTE; ++rij) {
+      const letter = String.fromCharCode(65 + rij);
+      bord.append(Object.assign(document.createElement("span"), { textContent: letter }));
+      for (let kolom = 0; kolom < GROOTTE; ++kolom) {
+        const vak = document.createElement("button");
+        vak.className = "vak";
+        vak.dataset.rij = rij;
+        vak.dataset.kolom = kolom;
+        vak.setAttribute("aria-label", letter + (kolom + 1));
+        bord.append(vak);
+      }
+    }
+  }
+
+  // Welk vak hoort bij deze klik of muisbeweging? null als het geen vak is.
+  function vakVan(gebeurtenis) {
+    const vak = gebeurtenis.target.closest(".vak");
+    return vak && { rij: Number(vak.dataset.rij), kolom: Number(vak.dataset.kolom) };
+  }
+
+  function uitleg() {
+    const schip = volgendSchip();
+    if (schip) {
+      return `Plaats je ${schip.naam.toLowerCase()} (${schip.lengte} vakken).`;
+    }
+    return {
+      wachten: `Hallo ${toestand.naam}, je doet mee! Wacht tot je vriend een spel begint.`,
+      plaatsen: "Je vloot wordt verstuurd...",
+      klaar: "Je vloot staat klaar. Wacht tot je vriend het spel start.",
+      spelen: "Het spel is begonnen!"
+    }[toestand.fase];
+  }
+
+  function teken() {
+    el("meedoen").hidden = Boolean(toestand);
+    el("spel").hidden = !toestand;
+    if (!toestand) {
+      return;
+    }
+    const fase = toestand.fase;
+    el("uitleg").textContent = uitleg();
+    el("eigenBord").hidden = fase === "wachten";
+    el("eigenBord").classList.toggle("plaatsen", Boolean(volgendSchip()));
+    el("knoppen").hidden = fase !== "plaatsen" && fase !== "klaar";
+    el("draai").disabled = !volgendSchip();
+    if (fase === "wachten") {
+      return;
+    }
+
+    const schepen = fase === "plaatsen" ? bezet() : [];
+    const schip = volgendSchip();
+    const voorbeeld = schip && aangewezen ? vakkenVan({ ...aangewezen, verticaal }, schip.lengte) : [];
+    const mag = magHier(voorbeeld);
+    el("eigenBord").querySelectorAll(".vak").forEach((vak, i) => {
+      const hier = v => v.rij === Math.floor(i / GROOTTE) && v.kolom === i % GROOTTE;
+      vak.classList.toggle("schip", toestand.eigenBord[i] === "S" || schepen.some(hier));
+      vak.classList.toggle("mag", mag && voorbeeld.some(hier));
+      vak.classList.toggle("magniet", !mag && voorbeeld.some(hier));
+    });
+  }
+
+  // ---- Knoppen en muis ----
+
+  function draai() {
+    verticaal = !verticaal;
+    teken();
+  }
+
   el("formulier").addEventListener("submit", async gebeurtenis => {
     gebeurtenis.preventDefault();
-    el("knop").disabled = true;
+    el("doemee").disabled = true;
     el("fout").textContent = "";
     try {
       token = (await vraag("/api/meedoen", { naam: el("naam").value, code: el("code").value })).token;
@@ -113,9 +268,43 @@
     } catch (fout) {
       el("fout").textContent = fout.message;
     }
-    el("knop").disabled = false;
+    el("doemee").disabled = false;
   });
 
+  el("draai").addEventListener("click", draai);
+  el("willekeurig").addEventListener("click", () => werkBij("/api/willekeurig", {}));
+  el("wis").addEventListener("click", () => {
+    geplaatst = [];
+    werkBij("/api/wis", {});
+  });
+
+  el("eigenBord").addEventListener("click", gebeurtenis => {
+    const vak = vakVan(gebeurtenis);
+    if (vak) {
+      plaats(vak);
+    }
+  });
+  el("eigenBord").addEventListener("pointermove", gebeurtenis => {
+    if (gebeurtenis.pointerType === "mouse") {  // op een gsm is er geen muis die ergens boven zweeft
+      aangewezen = vakVan(gebeurtenis);
+      teken();
+    }
+  });
+  el("eigenBord").addEventListener("pointerleave", () => {
+    aangewezen = null;
+    teken();
+  });
+  el("eigenBord").addEventListener("contextmenu", gebeurtenis => {
+    gebeurtenis.preventDefault();
+    draai();
+  });
+  document.addEventListener("keydown", gebeurtenis => {
+    if (gebeurtenis.key.toLowerCase() === "r" && volgendSchip()) {
+      draai();
+    }
+  });
+
+  maakBord(el("eigenBord"));
   // Staat de code al in de link (?code=ABC123), vul ze dan alvast in.
   el("code").value = new URLSearchParams(location.search).get("code") || "";
   volg();

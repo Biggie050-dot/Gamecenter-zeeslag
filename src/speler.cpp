@@ -18,7 +18,16 @@ void Speler::setNaam(const std::string& nieuweNaam) {
         throw std::invalid_argument("De naam van een speler mag niet leeg zijn");
     }
     const auto einde = nieuweNaam.find_last_not_of(" \t");
-    naam = nieuweNaam.substr(begin, einde - begin + 1).substr(0, 20);
+    naam = nieuweNaam.substr(begin, einde - begin + 1);
+    if (naam.size() > 20) {
+        // Een letter als é bestaat in UTF-8 uit meerdere bytes (de volgende beginnen met 10xxxxxx). Knip niet
+        // middenin zo'n letter, anders verschijnt er een onleesbaar teken.
+        std::size_t lengte = 20;
+        while (lengte > 0 && (static_cast<unsigned char>(naam[lengte]) & 0xC0) == 0x80) {
+            --lengte;
+        }
+        naam.resize(lengte);
+    }
 }
 
 }  // namespace zeeslag::spelers

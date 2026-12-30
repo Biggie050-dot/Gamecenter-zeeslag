@@ -1,16 +1,20 @@
 #include "webserver.h"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QList>
 #include <QRandomGenerator>
 #include <QTcpSocket>
 #include <QTimer>
+#include <random>
+
+#include "fouten.h"
 
 namespace zeeslag::netwerk {
 
 WebServer::WebServer(QObject* parent)
-    : QObject(parent), server(), code(), gastNaam(), gastToken(), laatsteTeken() {
+    : QObject(parent), server(), spel(), code(), gastNaam(), gastToken(), laatsteTeken() {
     connect(&server, &QTcpServer::newConnection, this, &WebServer::ontvangVerbinding);
 }
 
@@ -96,6 +100,9 @@ void WebServer::beantwoord(QTcpSocket* socket, const Verzoek& verzoek) {
         laatsteTeken.start();
         if (verzoek.methode == "GET" && verzoek.pad == "/api/toestand") {
             stuurToestand(socket);
+        } else if (verzoek.methode == "POST" && (verzoek.pad == "/api/vloot" || verzoek.pad == "/api/willekeurig" ||
+                                                 verzoek.pad == "/api/wis")) {
+            verwerkVloot(socket, verzoek);
         } else {
             stuurFout(socket, "404 Not Found", tr("Deze actie bestaat niet"));
         }
@@ -131,7 +138,81 @@ void WebServer::verwerkMeedoen(QTcpSocket* socket, const Verzoek& verzoek) {
 }
 
 void WebServer::stuurToestand(QTcpSocket* socket) {
-    stuurJson(socket, "200 OK", {{"naam", gastNaam}});
+    QJsonObject toestand{{"naam", gastNaam}};
+    if (spel == nullptr) {
+        toestand["fase"] = "wachten";
+        stuurJson(socket, "200 OK", toestand);
+        return;
+    }
+
+    const logica::Bord& eigenBord = spel->getSpeler(1).getBord();
+    if (spel->isGestart()) {
+        toestand["fase"] = "spelen";
+    } else {
+        toestand["fase"] = eigenBord.vlootCompleet() ? "klaar" : "plaatsen";
+    }
+    toestand["eigenBord"] = bordAlsTekst(eigenBord);
+    QJsonArray vloot;
+    for (const logica::Schip& schip : logica::Schip::standaardVloot()) {
+        vloot.append(QJsonObject{{"naam", QString::fromStdString(schip.getNaam())}, {"lengte", schip.getLengte()}});
+    }
+    toestand["vloot"] = vloot;
+    stuurJson(socket, "200 OK", toestand);
+}
+
+void WebServer::verwerkVloot(QTcpSocket* socket, const Verzoek& verzoek) {
+    if (spel == nullptr || spel->isGestart()) {
+        stuurFout(socket, "409 Conflict", tr("Je kunt nu geen schepen plaatsen"));
+        return;
+    }
+    // Werk op een nieuw bord en neem het pas over als alles klopt: een ongeldige vloot verandert dan niets.
+    logica::Bord nieuwBord;
+    if (verzoek.pad == "/api/willekeurig") {
+        std::mt19937 rng(std::random_device{}());
+        nieuwBord.plaatsWillekeurig(rng);
+    } else if (verzoek.pad == "/api/vloot") {
+        // Vereiste 48: 48. useful exception handling
+        // De browser van je vriend controleert de plaatsing al, maar iemand kan zelf een verzoek sturen met schepen
+        // die overlappen. Bord en Schip gooien dan een exception. Wij sturen de reden terug naar de site, en het
+        // spel op jouw pc loopt gewoon verder.
+        try {
+            nieuwBord = leesVloot(QJsonDocument::fromJson(verzoek.inhoud).object());
+        } catch (const std::exception& fout) {
+            stuurFout(socket, "400 Bad Request", QString::fromStdString(fout.what()));
+            return;
+        }
+    }
+    spel->getSpeler(1).getBord() = nieuwBord;
+    stuurToestand(socket);
+    emit vlootGewijzigd();
+}
+
+logica::Bord WebServer::leesVloot(const QJsonObject& gegevens) {
+    const QJsonArray plaatsen = gegevens["schepen"].toArray();
+    std::vector<logica::Schip> vloot = logica::Schip::standaardVloot();
+    if (plaatsen.size() != static_cast<qsizetype>(vloot.size())) {
+        throw logica::OngeldigePlaatsing("De vloot is niet compleet");
+    }
+    logica::Bord bord;
+    qsizetype nummer = 0;
+    for (logica::Schip& schip : vloot) {
+        const QJsonObject plaats = plaatsen[nummer++].toObject();
+        const logica::Coordinaat begin(plaats["rij"].toInt(-1), plaats["kolom"].toInt(-1));
+        schip.plaats(begin, plaats["verticaal"].toBool() ? logica::Richting::Verticaal : logica::Richting::Horizontaal);
+        bord.plaatsSchip(schip);
+    }
+    return bord;
+}
+
+QString WebServer::bordAlsTekst(const logica::Bord& bord) {
+    // Eén letter per vak, rij na rij: . = water, S = schip.
+    QString tekst;
+    for (int rij = 0; rij < logica::Coordinaat::GROOTTE; ++rij) {
+        for (int kolom = 0; kolom < logica::Coordinaat::GROOTTE; ++kolom) {
+            tekst += bord.getVak(logica::Coordinaat(rij, kolom)) == logica::Vak::Schip ? 'S' : '.';
+        }
+    }
+    return tekst;
 }
 
 bool WebServer::isGastAanwezig() const {

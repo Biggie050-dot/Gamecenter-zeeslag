@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStatusBar>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -42,7 +43,7 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     tePlaatsen(),
     volgendSchip(0),
     richting(logica::Richting::Horizontaal),
-    moeilijkeModus(false),
+    tegenstander(Tegenstander::MakkelijkeComputer),
     rng(std::random_device{}()),
     webServer() {
     setWindowTitle(tr("Zeeslag"));
@@ -95,32 +96,32 @@ HoofdVenster::HoofdVenster(QWidget* parent)
     connect(wisKnop, &QPushButton::clicked, this, &HoofdVenster::wisVloot);
     connect(startKnop, &QPushButton::clicked, this, &HoofdVenster::startSpel);
 
-    connect(&webServer, &netwerk::WebServer::gastVerbonden, this,
-            [this](const QString& naam) { statusBar()->showMessage(tr("%1 doet mee via de website!").arg(naam)); });
+    connect(&webServer, &netwerk::WebServer::gastVerbonden, this, &HoofdVenster::verwerkGast);
+    connect(&webServer, &netwerk::WebServer::vlootGewijzigd, this, &HoofdVenster::werkPlaatsingBij);
 
     resize(960, 600);
-    nieuwSpel(false);
+    nieuwSpel(Tegenstander::MakkelijkeComputer);
 }
 
 void HoofdVenster::bouwMenu() {
     QMenu* spelMenu = menuBar()->addMenu(tr("&Spel"));
     // Vereiste 49: 49. useful usage of a lambda function
-    // Beide menu-items roepen hetzelfde slot op, alleen met een ander argument. Een korte lambda geeft dat argument
-    // mee, zodat we geen twee bijna identieke slots nieuwSpelMakkelijk() en nieuwSpelMoeilijk() nodig hebben.
+    // Makkelijk en moeilijk roepen hetzelfde slot op, alleen met een ander argument. Een korte lambda geeft dat
+    // argument mee, zodat we geen twee bijna identieke slots nieuwSpelMakkelijk() en nieuwSpelMoeilijk() nodig hebben.
     QAction* makkelijk = spelMenu->addAction(tr("Nieuw spel: &makkelijk"));
     makkelijk->setShortcut(QKeySequence::New);
-    connect(makkelijk, &QAction::triggered, this, [this] { nieuwSpel(false); });
+    connect(makkelijk, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::MakkelijkeComputer); });
     QAction* moeilijk = spelMenu->addAction(tr("Nieuw spel: m&oeilijk"));
-    connect(moeilijk, &QAction::triggered, this, [this] { nieuwSpel(true); });
-    QAction* website = spelMenu->addAction(tr("&Website openen"));
-    connect(website, &QAction::triggered, this, &HoofdVenster::openWebsite);
+    connect(moeilijk, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::SlimmeComputer); });
+    QAction* vriend = spelMenu->addAction(tr("Nieuw spel: tegen een &vriend"));
+    connect(vriend, &QAction::triggered, this, &HoofdVenster::nieuwSpelMetVriend);
     spelMenu->addSeparator();
     QAction* afsluiten = spelMenu->addAction(tr("&Afsluiten"));
     afsluiten->setShortcut(QKeySequence::Quit);
     connect(afsluiten, &QAction::triggered, this, &QWidget::close);
 }
 
-void HoofdVenster::nieuwSpel(bool moeilijk) {
+void HoofdVenster::nieuwSpel(Tegenstander soort) {
     // Vereiste 42: 42. dynamic memory removing (delete or kill children)
     // Het vorige spel wordt opgeruimd met deleteLater(): Qt verwijdert het pas als de huidige gebeurtenis afgehandeld
     // is, zodat er geen slot meer loopt op een object dat al weg is. Spel was een child van dit venster en ruimt
@@ -134,15 +135,22 @@ void HoofdVenster::nieuwSpel(bool moeilijk) {
         spel = nullptr;
     }
 
-    std::unique_ptr<spelers::ComputerSpeler> computer;
-    if (moeilijk) {
-        computer = std::make_unique<spelers::SlimmeComputer>();
+    std::unique_ptr<spelers::Speler> speler2;
+    if (soort == Tegenstander::Vriend) {
+        const QString naam = webServer.getGastNaam();
+        speler2 = std::make_unique<spelers::MensSpeler>(naam.isEmpty() ? "Je vriend" : naam.toStdString());
     } else {
-        computer = std::make_unique<spelers::ComputerSpeler>();
+        std::unique_ptr<spelers::ComputerSpeler> computer;
+        if (soort == Tegenstander::SlimmeComputer) {
+            computer = std::make_unique<spelers::SlimmeComputer>();
+        } else {
+            computer = std::make_unique<spelers::ComputerSpeler>();
+        }
+        computer->plaatsVloot();
+        speler2 = std::move(computer);
     }
-    computer->plaatsVloot();
 
-    spel = new Spel(std::make_unique<spelers::MensSpeler>("Jij"), std::move(computer), this);
+    spel = new Spel(std::make_unique<spelers::MensSpeler>("Jij"), std::move(speler2), this);
     connect(vijandBord, &BordWidget::vakGeklikt, spel, &Spel::verwerkKlik);
     connect(spel, &Spel::schotGelost, this, &HoofdVenster::verwerkSchot);
     connect(spel, &Spel::beurtGewisseld, this, &HoofdVenster::verwerkBeurt);
@@ -155,13 +163,30 @@ void HoofdVenster::nieuwSpel(bool moeilijk) {
 
     eigenBord->setBord(&spel->getSpeler(0).getBord());
     vijandBord->setBord(&spel->getSpeler(1).getBord());
-    vijandTitel->setText(moeilijk ? tr("Vijandelijke wateren (moeilijk)") : tr("Vijandelijke wateren (makkelijk)"));
 
-    moeilijkeModus = moeilijk;
+    tegenstander = soort;
+    webServer.setSpel(soort == Tegenstander::Vriend ? spel : nullptr);
+    werkVijandTitelBij();
     tePlaatsen = logica::Schip::standaardVloot();
     volgendSchip = 0;
     richting = logica::Richting::Horizontaal;
     werkPlaatsingBij();
+}
+
+void HoofdVenster::werkVijandTitelBij() {
+    QString uitleg;
+    switch (tegenstander) {
+    case Tegenstander::MakkelijkeComputer:
+        uitleg = tr("makkelijk");
+        break;
+    case Tegenstander::SlimmeComputer:
+        uitleg = tr("moeilijk");
+        break;
+    case Tegenstander::Vriend:
+        uitleg = QString::fromStdString(spel->getSpeler(1).getNaam());
+        break;
+    }
+    vijandTitel->setText(tr("Vijandelijke wateren (%1)").arg(uitleg));
 }
 
 logica::Bord& HoofdVenster::mijnBord() {
@@ -175,17 +200,21 @@ bool HoofdVenster::isAanHetPlaatsen() const {
 void HoofdVenster::werkPlaatsingBij() {
     const bool plaatsen = isAanHetPlaatsen();
     const bool klaar = volgendSchip >= tePlaatsen.size();
+    const bool tegenstanderKlaar = spel->getSpeler(1).getBord().vlootCompleet();
     draaiKnop->setEnabled(plaatsen && !klaar);
     willekeurigKnop->setEnabled(plaatsen);
     wisKnop->setEnabled(plaatsen && volgendSchip > 0);
-    startKnop->setEnabled(plaatsen && klaar);
+    startKnop->setEnabled(plaatsen && klaar && tegenstanderKlaar);
     eigenBord->setActief(plaatsen);
+    if (!plaatsen) {
+        return;  // tijdens het spel bepaalt verwerkBeurt() welk bord gemarkeerd is
+    }
     vijandBord->setActief(false);
 
-    if (!plaatsen) {
-        return;
-    }
-    if (klaar) {
+    if (klaar && !tegenstanderKlaar) {
+        statusBar()->showMessage(tr("Je vloot staat klaar. Wacht tot %1 ook klaar is.")
+                                     .arg(QString::fromStdString(spel->getSpeler(1).getNaam())));
+    } else if (klaar) {
         statusBar()->showMessage(tr("Je vloot staat klaar. Klik op 'Start spel'."));
     } else {
         // Vereiste 38: 38. at least 4 useful const references for variables
@@ -323,19 +352,32 @@ void HoofdVenster::toonWinnaar(int winnaar) {
     statusBar()->showMessage(tekst);
     const auto knop = QMessageBox::question(this, tr("Spel gedaan"), tekst + "\n\n" + tr("Nog een spel?"));
     if (knop == QMessageBox::Yes) {
-        nieuwSpel(moeilijkeModus);
+        nieuwSpel(tegenstander);
     }
 }
 
-void HoofdVenster::openWebsite() {
+void HoofdVenster::nieuwSpelMetVriend() {
     if (!webServer.start()) {
         QMessageBox::warning(this, tr("Website"), tr("De website kon niet gestart worden."));
         return;
+    }
+    nieuwSpel(Tegenstander::Vriend);
+    if (webServer.isGastAanwezig()) {
+        return;  // je vriend doet al mee en kan meteen opnieuw plaatsen
     }
     const QString adres = QString("http://localhost:%1/").arg(webServer.getPoort());
     QMessageBox::information(this, tr("Website"),
                              tr("De website draait op %1\n\nCode om mee te doen: %2").arg(adres, webServer.getCode()));
     QDesktopServices::openUrl(QUrl(adres));
+}
+
+void HoofdVenster::verwerkGast(const QString& naam) {
+    if (tegenstander == Tegenstander::Vriend) {
+        spel->getSpeler(1).setNaam(naam.toStdString());
+        werkVijandTitelBij();
+    }
+    statusBar()->showMessage(tr("%1 doet mee via de website!").arg(naam), 4000);
+    QTimer::singleShot(4000, this, &HoofdVenster::werkPlaatsingBij);  // toon daarna weer wat jij moet doen
 }
 
 void HoofdVenster::keyPressEvent(QKeyEvent* event) {
