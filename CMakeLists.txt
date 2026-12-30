@@ -38,3 +38,25 @@ if(MSVC)
 else()
     target_compile_options(Zeeslag PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Unit tests: voer ze uit met "ctest" in de build-map of via Tools > Tests in Qt Creator.
+find_package(Qt6 REQUIRED COMPONENTS Test)
+enable_testing()
+
+set(LOGICA
+    src/coordinaat.cpp src/schip.cpp src/bord.cpp
+    src/speler.cpp src/mensspeler.cpp src/computerspeler.cpp src/slimmecomputer.cpp
+)
+qt_add_executable(tst_logica tests/tst_logica.cpp ${LOGICA})
+qt_add_executable(tst_spel tests/tst_spel.cpp ${LOGICA}
+    header/spel.h src/spel.cpp
+    header/webserver.h src/webserver.cpp
+)
+foreach(test tst_logica tst_spel)
+    target_include_directories(${test} PRIVATE header)
+    target_link_libraries(${test} PRIVATE Qt6::Concurrent Qt6::Network Qt6::Test)
+    if(MSVC)
+        target_compile_options(${test} PRIVATE /utf-8)
+    endif()
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
