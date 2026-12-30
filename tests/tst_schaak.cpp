@@ -6,6 +6,7 @@
 #include <QtTest>
 #include <map>
 
+#include "schaakcomputer.h"
 #include "schaakpartij.h"
 
 using namespace schaken;
@@ -43,6 +44,14 @@ private:
             partij.speel(zet(tekst));
         }
     }
+
+    static std::string computerZet(Niveau niveau, const SchaakPartij& partij) {
+        const std::atomic<bool> gestopt{false};
+        const Zet gekozen = SchaakComputer(niveau).kiesZet(partij, gestopt);
+        return gekozen.van.naam() + gekozen.naar.naam();
+    }
+
+    static SchaakPartij partijVan(const char* fen) { return SchaakPartij(Stelling::vanFen(fen)); }
 
 private slots:
     void veldNamen() {
@@ -152,6 +161,64 @@ private slots:
         QCOMPARE(herhaling.getStatus(), Status::Bezig);  // pas de tweede keer dezelfde stelling
         speelAlles(herhaling, heenEnWeer);
         QCOMPARE(herhaling.getStatus(), Status::DrieKeerDezelfdeStelling);
+    }
+
+    void computerZetMat() {
+        const SchaakPartij partij = partijVan("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1");
+        QCOMPARE(computerZet(Niveau::Makkelijk, partij), std::string("d1d8"));
+        QCOMPARE(computerZet(Niveau::Moeilijk, partij), std::string("d1d8"));
+    }
+
+    void computerZietMatInTwee() {
+        SchaakPartij partij = partijVan("r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 1");
+        QCOMPARE(computerZet(Niveau::Moeilijk, partij), std::string("d5f6"));
+        speelAlles(partij, {"d5f6", "g7f6"});
+        QCOMPARE(computerZet(Niveau::Moeilijk, partij), std::string("c4f7"));
+    }
+
+    void slimmeComputerRuiltVerstandig() {
+        // De dame kan de pion op d5 slaan, maar die is gedekt. De toren op a5 is gratis.
+        QCOMPARE(computerZet(Niveau::Moeilijk, partijVan("6k1/5ppp/4p3/r2p4/8/8/3Q1PPP/6K1 w - - 0 1")),
+                 std::string("d2a5"));
+        for (int i = 0; i < 5; ++i) {
+            const std::string gekozen =
+                computerZet(Niveau::Moeilijk, partijVan("6k1/5ppp/4p3/3p4/8/8/3Q1PPP/6K1 w - - 0 1"));
+            QVERIFY(gekozen != "d2d5");
+        }
+    }
+
+    void slimmeComputerSpeeltGeenGelijkAlsHijWint() {
+        // Dame tegen koning is gewonnen, maar het wordt gelijk als je per ongeluk pat zet of zetten blijft herhalen.
+        SchaakPartij partij = partijVan("7k/8/5K2/8/8/8/8/5Q2 w - - 0 1");
+        const std::atomic<bool> gestopt{false};
+        SchaakComputer computer(Niveau::Moeilijk);
+        while (!partij.isGedaan() && partij.getZetten().size() < 60) {
+            partij.speel(computer.kiesZet(partij, gestopt));
+        }
+        QCOMPARE(partij.getStatus(), Status::Schaakmat);
+    }
+
+    void computerSpeeltAltijdGeldig() {
+        const std::atomic<bool> gestopt{false};
+        SchaakComputer computer(Niveau::Makkelijk);
+        for (int spel = 0; spel < 3; ++spel) {
+            SchaakPartij partij;
+            while (!partij.isGedaan() && partij.getZetten().size() < 200) {
+                partij.speel(computer.kiesZet(partij, gestopt));  // gooit OngeldigeZet als er iets mis is
+            }
+            QVERIFY(partij.getZetten().size() > 10);
+        }
+    }
+
+    void computerStoptMeteen() {
+        const std::atomic<bool> gestopt{true};
+        SchaakPartij partij;
+        QElapsedTimer klok;
+        klok.start();
+        partij.speel(SchaakComputer(Niveau::Moeilijk).kiesZet(partij, gestopt));
+        QVERIFY(klok.elapsed() < 200);
+        QVERIFY_THROWS_EXCEPTION(std::logic_error, SchaakComputer(Niveau::Makkelijk)
+                                                       .kiesZet(partijVan("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"), gestopt));
     }
 };
 

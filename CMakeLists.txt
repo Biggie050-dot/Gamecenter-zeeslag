@@ -34,6 +34,7 @@ qt_add_executable(Zeeslag
     # Schaken
     header/stelling.h src/stelling.cpp
     header/schaakpartij.h src/schaakpartij.cpp
+    header/schaakcomputer.h src/schaakcomputer.cpp
     header/schaakbord3d.h src/schaakbord3d.cpp
     header/schaakvenster.h src/schaakvenster.cpp
     # Website voor de tweede speler
@@ -79,14 +80,16 @@ set(ZEESLAG_VENSTER ${LOGICA}
 )
 qt_add_executable(tst_venster tests/tst_venster.cpp ${ZEESLAG_VENSTER})
 qt_add_executable(tst_schaakvenster tests/tst_schaakvenster.cpp ${ZEESLAG_VENSTER}
-    src/stelling.cpp src/schaakpartij.cpp
+    src/stelling.cpp src/schaakpartij.cpp src/schaakcomputer.cpp
     header/schaakbord3d.h src/schaakbord3d.cpp
     header/schaakvenster.h src/schaakvenster.cpp
     header/startvenster.h src/startvenster.cpp
 )
 target_link_libraries(tst_venster PRIVATE Qt6::Widgets Qt6::OpenGL)
 target_link_libraries(tst_schaakvenster PRIVATE Qt6::Widgets Qt6::OpenGL)
-qt_add_executable(tst_schaak tests/tst_schaak.cpp src/stelling.cpp src/schaakpartij.cpp)
+qt_add_executable(tst_schaak tests/tst_schaak.cpp
+    src/stelling.cpp src/schaakpartij.cpp src/schaakcomputer.cpp
+)
 foreach(test tst_logica tst_spel tst_opslag tst_venster tst_schaak tst_schaakvenster)
     target_include_directories(${test} PRIVATE header)
     target_include_directories(${test} SYSTEM PRIVATE extern)

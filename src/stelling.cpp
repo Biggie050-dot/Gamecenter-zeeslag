@@ -357,6 +357,12 @@ void Stelling::speel(const Zet& zet) {
     voerUit(zet);
 }
 
+Stelling Stelling::na(const Zet& zet) const {
+    Stelling kopie = *this;
+    kopie.voerUit(zet);
+    return kopie;
+}
+
 void Stelling::voerUit(const Zet& zet) {
     const Stuk stuk = getStuk(zet.van);
     const bool slaat = !getStuk(zet.naar).isLeeg();

@@ -18,6 +18,8 @@ public:
     const Stelling& getStelling() const { return stelling; }
     const std::vector<Zet>& getZetten() const { return zetten; }
     Status getStatus() const;
+    /// Hoe vaak kwam deze stelling al voor in de partij?
+    int aantalKeer(const Stelling& gezocht) const;
     bool isGedaan() const { return getStatus() != Status::Bezig; }
     /// Gooit OngeldigeZet als de zet niet mag of als de partij al gedaan is.
     void speel(const Zet& zet);

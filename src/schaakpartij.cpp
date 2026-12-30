@@ -22,10 +22,14 @@ Status SchaakPartij::getStatus() const {
     if (stelling.isTeWeinigMateriaal()) {
         return Status::TeWeinigMateriaal;
     }
-    if (std::count(vorigeStellingen.begin(), vorigeStellingen.end(), vorigeStellingen.back()) >= 3) {
+    if (aantalKeer(stelling) >= 3) {
         return Status::DrieKeerDezelfdeStelling;
     }
     return stelling.getRustigeZetten() >= 100 ? Status::VijftigZetten : Status::Bezig;  // 100 halve zetten = elk 50
+}
+
+int SchaakPartij::aantalKeer(const Stelling& gezocht) const {
+    return static_cast<int>(std::count(vorigeStellingen.begin(), vorigeStellingen.end(), zonderTellers(gezocht)));
 }
 
 void SchaakPartij::speel(const Zet& zet) {

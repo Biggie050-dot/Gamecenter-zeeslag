@@ -6,7 +6,7 @@ Een verzameling spellen in C++ en Qt. Je speelt tegen een bot of tegen een echte
 
 - **Zeeslag**: tegen een bot (makkelijk of moeilijk) of tegen een vriend via een website.
 
-- **Schaken**: met z'n tweeën op één pc. Tegen de computer en via de website komt nog.
+- **Schaken**: tegen de computer (makkelijk of moeilijk) of met z'n tweeën op één pc. Via de website komt nog.
 
 Je kiest een spel op het startscherm. Beide spellen zijn in 3D: sleep met de muis om de camera te draaien en scrol om te zoomen.
 
@@ -31,7 +31,7 @@ Jullie moeten op hetzelfde netwerk (wifi) zitten.
 
 ## Schaken spelen
 
-Klik op een stuk en daarna op een groen gemarkeerd veld. Een stuk dat je kunt slaan, staat op een rood veld. Rokeren doe je met de koning. Met **R** draai je het bord om.
+Kies in het menu **Spel** tegen wie je speelt. Tegen de computer speel jij met wit. Klik op een stuk en daarna op een groen gemarkeerd veld. Een stuk dat je kunt slaan, staat op een rood veld. Rokeren doe je met de koning. Met **R** draai je het bord om.
 
 ## Bouwen
 

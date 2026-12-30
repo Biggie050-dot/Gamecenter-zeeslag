@@ -2,6 +2,9 @@
 // Deze tests bedienen het startscherm en het schaakbord zoals een speler: ze klikken op de plaats op het scherm waar een veld
 // of een stuk getekend staat, en kijken of het juiste gebeurt.
 
+#include <QAction>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPointer>
 #include <QPushButton>
 #include <QtTest>
@@ -27,6 +30,18 @@ private:
         bord->resize(800, 600);
         return *bord;
     }
+
+    static void menu(SchaakVenster& venster, const QString& tekst) {
+        for (QAction* actie : venster.menuBar()->actions().first()->menu()->actions()) {
+            if (actie->text().remove('&') == tekst) {
+                actie->trigger();
+                return;
+            }
+        }
+        QFAIL(qPrintable("Menukeuze niet gevonden: " + tekst));
+    }
+
+    static std::size_t aantalZetten(const SchaakVenster& venster) { return venster.getPartij().getZetten().size(); }
 
 private slots:
     void elkVeldIsAanklikbaar_data() {
@@ -91,8 +106,57 @@ private slots:
         SchaakBord3D& bord = bordVan(venster);
         klik(bord, "e2");
         klik(bord, "e4");
-        QMetaObject::invokeMethod(&venster, "nieuwSpel");
+        menu(venster, "Nieuw spel: makkelijk");
         QCOMPARE(venster.getPartij().getStelling().fen(), Stelling().fen());
+    }
+
+    void computerSpeeltTerug_data() {
+        QTest::addColumn<QString>("keuze");
+        QTest::newRow("makkelijk") << "Nieuw spel: makkelijk";
+        QTest::newRow("moeilijk") << "Nieuw spel: moeilijk";
+    }
+
+    void computerSpeeltTerug() {
+        QFETCH(QString, keuze);
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        menu(venster, keuze);
+        klik(bord, "e2");
+        klik(bord, "e4");
+        klik(bord, "e7");  // de computer is aan zet, dus jij mag zijn stukken niet verplaatsen
+        klik(bord, "e5");
+        QCOMPARE(aantalZetten(venster), std::size_t(1));
+        QTRY_COMPARE_WITH_TIMEOUT(aantalZetten(venster), std::size_t(2), 10000);
+        klik(bord, "d2");
+        klik(bord, "d3");
+        QCOMPARE(aantalZetten(venster), std::size_t(3));  // en jij bent weer aan zet
+    }
+
+    void nieuwSpelTerwijlComputerDenkt() {
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        for (int wachten : {0, 450}) {  // voor hij begint te denken, en terwijl hij bezig is
+            menu(venster, "Nieuw spel: moeilijk");
+            klik(bord, "e2");
+            klik(bord, "e4");
+            QTest::qWait(wachten);
+            menu(venster, "Nieuw spel: moeilijk");
+            QTest::qWait(1200);
+            QCOMPARE(aantalZetten(venster), std::size_t(0));  // de oude zet mag niet meer op het nieuwe bord komen
+        }
+    }
+
+    void metTweeSpeeltDeComputerNiet() {
+        SchaakVenster venster;
+        SchaakBord3D& bord = bordVan(venster);
+        menu(venster, "Nieuw spel: met twee op deze pc");
+        klik(bord, "e2");
+        klik(bord, "e4");
+        QTest::qWait(1000);
+        QCOMPARE(aantalZetten(venster), std::size_t(1));
+        klik(bord, "e7");
+        klik(bord, "e5");
+        QCOMPARE(aantalZetten(venster), std::size_t(2));
     }
 
     void startschermOpentElkSpel_data() {

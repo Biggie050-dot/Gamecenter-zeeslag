@@ -80,6 +80,8 @@ public:
     bool isTeWeinigMateriaal() const;
     /// Gooit OngeldigeZet als de zet niet mag; de stelling verandert dan niet.
     void speel(const Zet& zet);
+    /// De stelling na een zet uit geldigeZetten(). Kijkt niet meer na of de zet mag, want de computer probeert er duizenden.
+    Stelling na(const Zet& zet) const;
 
 private:
     static std::size_t index(const Veld& veld) { return static_cast<std::size_t>(veld.rij * 8 + veld.kolom); }

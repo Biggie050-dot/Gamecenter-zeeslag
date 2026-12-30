@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QCloseEvent>
+#include <QFutureWatcher>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -9,6 +10,7 @@
 #include <QStatusBar>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <array>
 
@@ -16,19 +18,17 @@
 
 namespace schaken {
 
-namespace {
-QString naamVan(Kleur kleur) {
-    return kleur == Kleur::Wit ? QObject::tr("Wit") : QObject::tr("Zwart");
-}
-}  // namespace
-
 SchaakVenster::SchaakVenster(QWidget* parent)
     : QMainWindow(parent),
     partij(),
     bord(new SchaakBord3D()),
     beurtTekst(new QLabel()),
     gekozen(),
-    zwartOnderaan(false) {
+    zwartOnderaan(false),
+    tegenstander(Tegenstander::MakkelijkeComputer),
+    spelNummer(0),
+    denkwerk(),
+    stopSein(std::make_shared<std::atomic<bool>>(false)) {
     setWindowTitle(tr("Schaken"));
 
     QFont lettertype = beurtTekst->font();
@@ -45,23 +45,36 @@ SchaakVenster::SchaakVenster(QWidget* parent)
 
     connect(bord, &SchaakBord3D::veldGeklikt, this, &SchaakVenster::verwerkKlik);
     resize(900, 760);
-    nieuwSpel();
+    nieuwSpel(Tegenstander::MakkelijkeComputer);
+}
+
+SchaakVenster::~SchaakVenster() {
+    stopDenken();
+    denkwerk.waitForFinished();
 }
 
 void SchaakVenster::bouwMenu() {
     QMenu* spelMenu = menuBar()->addMenu(tr("&Spel"));
-    QAction* nieuw = spelMenu->addAction(tr("&Nieuw spel"));
-    nieuw->setShortcut(QKeySequence::New);
-    connect(nieuw, &QAction::triggered, this, &SchaakVenster::nieuwSpel);
+    QAction* makkelijk = spelMenu->addAction(tr("Nieuw spel: &makkelijk"));
+    makkelijk->setShortcut(QKeySequence::New);
+    connect(makkelijk, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::MakkelijkeComputer); });
+    QAction* moeilijk = spelMenu->addAction(tr("Nieuw spel: m&oeilijk"));
+    connect(moeilijk, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::MoeilijkeComputer); });
+    QAction* metTwee = spelMenu->addAction(tr("Nieuw spel: met &twee op deze pc"));
+    connect(metTwee, &QAction::triggered, this, [this] { nieuwSpel(Tegenstander::Mens); });
+    spelMenu->addSeparator();
     QAction* draai = spelMenu->addAction(tr("Bord &draaien"));
     draai->setShortcut(Qt::Key_R);
     connect(draai, &QAction::triggered, this, &SchaakVenster::draaiBord);
     spelMenu->addSeparator();
-    QAction* terug = spelMenu->addAction(tr("&Terug naar het Gamecenter"));
+    QAction* terug = spelMenu->addAction(tr("Terug naar het &Gamecenter"));
     connect(terug, &QAction::triggered, this, &QWidget::close);
 }
 
-void SchaakVenster::nieuwSpel() {
+void SchaakVenster::nieuwSpel(Tegenstander soort) {
+    stopDenken();
+    tegenstander = soort;
+    ++spelNummer;
     partij = SchaakPartij();
     gekozen.reset();
     bord->setStelling(partij.getStelling());
@@ -75,7 +88,7 @@ void SchaakVenster::draaiBord() {
 }
 
 void SchaakVenster::verwerkKlik(const Veld& veld) {
-    if (partij.isGedaan()) {
+    if (partij.isGedaan() || isComputerAanZet()) {
         return;
     }
     const Stelling& stelling = partij.getStelling();
@@ -98,7 +111,7 @@ void SchaakVenster::verwerkKlik(const Veld& veld) {
 }
 
 void SchaakVenster::speel(Zet zet) {
-    if (zet.promotie != Soort::Geen) {
+    if (zet.promotie != Soort::Geen && !isComputerAanZet()) {
         zet.promotie = vraagPromotie();
         if (zet.promotie == Soort::Geen) {
             return;
@@ -118,7 +131,53 @@ void SchaakVenster::speel(Zet zet) {
     werkTekstBij();
     if (partij.isGedaan()) {
         QTimer::singleShot(500, this, &SchaakVenster::toonEinde);  // laat eerst de laatste zet zien
+    } else if (isComputerAanZet()) {
+        laatComputerSpelen();
     }
+}
+
+bool SchaakVenster::isComputerAanZet() const {
+    return tegenstander != Tegenstander::Mens && partij.getStelling().getBeurt() == Kleur::Zwart;
+}
+
+void SchaakVenster::laatComputerSpelen() {
+    // Wacht even, zodat je eerst je eigen zet ziet.
+    QTimer::singleShot(400, this, [this, nummer = spelNummer] {
+        if (nummer == spelNummer) {
+            startDenken();
+        }
+    });
+}
+
+// Vereiste 50: 50. useful usage of threads
+// De moeilijke computer bekijkt duizenden stellingen. Dat gebeurt in een andere thread, zodat je intussen het bord kunt draaien
+// en het venster niet vastloopt. Het denkwerk krijgt een kopie van de partij: de twee threads delen dus geen gegevens, behalve
+// het stopsein, en dat is een std::atomic. Het resultaat komt via een signaal terug in de GUI-thread.
+void SchaakVenster::startDenken() {
+    const Niveau niveau = tegenstander == Tegenstander::MoeilijkeComputer ? Niveau::Moeilijk : Niveau::Makkelijk;
+    denkwerk = QtConcurrent::run([niveau, kopie = partij, sein = stopSein] {
+        return SchaakComputer(niveau).kiesZet(kopie, *sein);
+    });
+    auto* wachter = new QFutureWatcher<Zet>(this);
+    connect(wachter, &QFutureWatcher<Zet>::finished, this, [this, wachter, nummer = spelNummer] {
+        wachter->deleteLater();
+        if (nummer == spelNummer) {  // anders begon je intussen een nieuw spel
+            speel(wachter->result());
+        }
+    });
+    wachter->setFuture(denkwerk);
+}
+
+void SchaakVenster::stopDenken() {
+    *stopSein = true;
+    stopSein = std::make_shared<std::atomic<bool>>(false);  // een nieuw sein voor het volgende spel
+}
+
+QString SchaakVenster::naamVan(Kleur kleur) const {
+    if (tegenstander == Tegenstander::Mens) {
+        return kleur == Kleur::Wit ? tr("Wit") : tr("Zwart");
+    }
+    return kleur == Kleur::Wit ? tr("Jij") : tr("De computer");
 }
 
 Soort SchaakVenster::vraagPromotie() {
@@ -143,8 +202,13 @@ void SchaakVenster::werkTekstBij() {
     const Kleur beurt = partij.getStelling().getBeurt();
     switch (partij.getStatus()) {
     case Status::Bezig:
-        beurtTekst->setText(partij.getStelling().staatSchaak() ? tr("%1 staat schaak!").arg(naamVan(beurt))
-                                                               : tr("%1 is aan zet").arg(naamVan(beurt)));
+        if (partij.getStelling().staatSchaak()) {
+            beurtTekst->setText(tr("%1 staat schaak!").arg(naamVan(beurt)));
+        } else if (tegenstander == Tegenstander::Mens) {
+            beurtTekst->setText(tr("%1 is aan zet").arg(naamVan(beurt)));
+        } else {
+            beurtTekst->setText(isComputerAanZet() ? tr("De computer denkt na...") : tr("Jij bent aan zet"));
+        }
         break;
     case Status::Schaakmat:
         beurtTekst->setText(tr("Schaakmat! %1 wint.").arg(naamVan(tegenpartij(beurt))));
@@ -171,7 +235,7 @@ void SchaakVenster::toonEinde() {
     const auto knop =
         QMessageBox::question(this, tr("Spel gedaan"), beurtTekst->text() + "\n\n" + tr("Nog een spel?"));
     if (knop == QMessageBox::Yes) {
-        nieuwSpel();
+        nieuwSpel(tegenstander);
     }
 }
 
